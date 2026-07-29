@@ -5,6 +5,7 @@ export interface StepTarget {
 
 export class FixedStepLoop {
   private running = false;
+  private manualMode = false;
   private accumulator = 0;
   private previousMs = 0;
   private animationFrameId: number | undefined;
@@ -15,7 +16,7 @@ export class FixedStepLoop {
   ) {}
 
   start(): void {
-    if (this.running) {
+    if (this.running || this.manualMode) {
       return;
     }
 
@@ -33,7 +34,13 @@ export class FixedStepLoop {
     }
   }
 
+  enableManualMode(): void {
+    this.manualMode = true;
+    this.stop();
+  }
+
   advance(ms: number): void {
+    this.enableManualMode();
     const steps = Math.max(0, Math.round(ms / (this.fixedDt * 1_000)));
 
     for (let step = 0; step < steps; step += 1) {

@@ -17,3 +17,9 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
 - Added the 60 Hz fixed-step simulation loop, concise browser snapshot contract, and disposable browser test bridge.
 - The temporary GameApp shell now exposes a ready Majapahit/East Java paddies snapshot after initialization and clears its single canvas to warm terracotta (`#c7794e`).
 - Browser capture: `output/web-game/task-02/state-0.json` reports `mode: "ready"`, the right-handed metres coordinate system, player zone `paddies`, no NPC history, and zero initial draw calls/triangles. No `errors-0.json` was created. `shot-0.png` is a fully opaque, uniformly warm terracotta canvas, matching the temporary shell.
+
+## Task 2 fix round 1: deterministic browser time ownership
+
+- The harness now detects the web-game client's existing `advanceTime` shim before app startup and puts the loop in manual mode, so its later `start()` call cannot schedule a racing animation frame.
+- Every controlled advance also cancels any live frame before stepping. The bridge disposer restores prior globals only while it still owns them, leaving later replacements untouched.
+- Browser capture rerun: state remains `ready` in `paddies`, `errors-0.json` remains absent, and `shot-0.png` remains a fully opaque warm terracotta temporary-shell canvas.
