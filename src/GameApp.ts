@@ -3,43 +3,58 @@ import type {
   GameSnapshot,
   SimulationRuntime,
 } from "./engine/simulation/GameSnapshot";
+import { RendererSystem } from "./engine/render/RendererSystem";
+import {
+  createSceneEnvironment,
+  type SceneEnvironment,
+} from "./engine/render/SceneEnvironment";
+import { TerrainField } from "./world/terrain/TerrainField";
+import { WindField } from "./world/wind/WindField";
 
 const coordinateSystem = "right-handed metres: +x east, +y up, -z north" as const;
 
 export class GameApp implements SimulationRuntime {
   private mode: GameMode = "loading";
-  private readonly context: CanvasRenderingContext2D;
+  private timeSeconds = 0;
+  private readonly renderer: RendererSystem;
+  private readonly wind = new WindField(1365);
+  private readonly terrain = new TerrainField(1365);
+  private readonly environment: SceneEnvironment;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
-    const context = canvas.getContext("2d");
-
-    if (!context) {
-      throw new Error("Wilwatikta requires a 2D canvas context.");
-    }
-
-    this.context = context;
+    this.renderer = new RendererSystem(canvas);
+    this.environment = createSceneEnvironment(
+      this.renderer.scene,
+      this.renderer.camera,
+      this.terrain,
+      this.wind,
+    );
   }
 
   initialize(): void {
     this.mode = "ready";
+    this.environment.update(this.timeSeconds);
     this.render(0);
   }
 
   resize(width: number, height: number, pixelRatio: number): void {
-    this.canvas.width = Math.max(1, Math.round(width * pixelRatio));
-    this.canvas.height = Math.max(1, Math.round(height * pixelRatio));
-    this.context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    this.renderer.resize(width, height, pixelRatio);
     this.render(0);
   }
 
-  update(_dtSeconds: number): void {}
+  update(dtSeconds: number): void {
+    this.timeSeconds += dtSeconds;
+    this.environment.update(this.timeSeconds);
+  }
 
   render(_alpha: number): void {
-    this.context.fillStyle = "#c7794e";
-    this.context.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.renderer.render();
   }
 
   snapshot(): GameSnapshot {
+    const wind = this.wind.sample(0, 0, this.timeSeconds);
+    const stats = this.renderer.stats();
+
     return {
       coordinateSystem,
       mode: this.mode,
@@ -52,11 +67,19 @@ export class GameApp implements SimulationRuntime {
       },
       world: {
         timeOfDay: 16,
-        windStrength: 0.2,
-        visibleLandmarks: ["rice paddies"],
+        windStrength: Number(wind.strength.toFixed(3)),
+        visibleLandmarks: [
+          "rice paddies",
+          "raised dike path",
+          "volcanic ridge",
+        ],
       },
       npcs: [],
-      performance: { fps: 60, drawCalls: 0, triangles: 0 },
+      performance: {
+        fps: 60,
+        drawCalls: stats.drawCalls,
+        triangles: stats.triangles,
+      },
     };
   }
 }
