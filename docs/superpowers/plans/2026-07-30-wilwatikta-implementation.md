@@ -6,11 +6,12 @@
 
 **Architecture:** A Vite/TypeScript/Three.js application runs one fixed-step simulation shared by the renderer, player, crowd, audio, UI, and test bridge. The world is an authored 1,148-metre loop enriched with procedurally distributed vegetation and props; NPCs are modular articulated 3D meshes driven by role schedules, reservable activity anchors, navigation paths, and local avoidance. The original public Pen is preserved as an audited MIT snapshot, while reusable rendering concepts are ported into focused original modules.
 
-**Tech Stack:** Vite, TypeScript, Three.js, browser Web Audio, Vitest, the installed `develop-web-game` Playwright client, Git, and Claude Code Opus 5 for the mandatory final independent review.
+**Tech Stack:** Vite, TypeScript, Three.js, browser Web Audio, Vitest, pnpm, the installed `develop-web-game` Playwright client, Git, and Claude Code Opus 5 for the mandatory final independent review.
 
 ## Global Constraints
 
 - Target desktop browsers first; the player-facing build uses one centered WebGL canvas.
+- Use bundled Node.js `24.14.0` from `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node` and pnpm `11.9.0` from `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback/pnpm`.
 - The primary route must take approximately 8–12 minutes at the configured normal walking speed.
 - The market must contain 12–20 active volumetric 3D NPCs at peak density.
 - Flat sprites and camera-facing billboards are forbidden for characters at every distance.
@@ -161,7 +162,15 @@ wilwatikta/
 
 - [ ] **Step 1: Create the package and strict TypeScript configuration**
 
-Create `package.json` with this initial content, then install the current compatible releases with `npm install three` and `npm install -D @types/three vite typescript vitest playwright jsdom` so npm records exact resolved versions in the lockfile:
+Create `package.json` with this initial content, prepend the bundled Node and pnpm directories to `PATH`, then install current compatible releases with `pnpm add three` and `pnpm add -D @types/three vite typescript vitest playwright jsdom` so pnpm records exact resolved versions in `pnpm-lock.yaml`:
+
+```bash
+export PATH="~/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:~/.cache/codex-runtimes/codex-primary-runtime/dependencies/bin/fallback:$PATH"
+node --version
+pnpm --version
+```
+
+Expected: Node `v24.14.0` and pnpm `11.9.0`.
 
 ```json
 {
@@ -169,6 +178,7 @@ Create `package.json` with this initial content, then install the current compat
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -248,7 +258,7 @@ describe("sourceManifest", () => {
 
 - [ ] **Step 5: Run the test and verify the expected failure**
 
-Run: `npm test -- tests/unit/legal/sourceManifest.test.ts`
+Run: `pnpm test -- tests/unit/legal/sourceManifest.test.ts`
 
 Expected: FAIL because `src/legal/sourceManifest.ts` does not exist.
 
@@ -328,8 +338,8 @@ Write `third_party/hoshi-no-tani/SOURCE.md` with the exact manifest data, the tw
 Run:
 
 ```bash
-npm test -- tests/unit/legal/sourceManifest.test.ts
-npm run build
+pnpm test -- tests/unit/legal/sourceManifest.test.ts
+pnpm build
 git diff --check
 ```
 
@@ -338,7 +348,7 @@ Expected: test PASS, build PASS, and no whitespace errors. Append the audit resu
 - [ ] **Step 8: Commit**
 
 ```bash
-git add package.json package-lock.json tsconfig.json vite.config.ts .gitignore index.html src progress.md LICENSE NOTICE.md scripts third_party tests
+git add package.json pnpm-lock.yaml tsconfig.json vite.config.ts .gitignore index.html src progress.md LICENSE NOTICE.md scripts third_party tests
 git commit -m "chore: scaffold Wilwatikta and preserve source attribution"
 ```
 
@@ -386,7 +396,7 @@ describe("FixedStepLoop", () => {
 
 - [ ] **Step 2: Run the focused test**
 
-Run: `npm test -- tests/unit/engine/FixedStepLoop.test.ts`
+Run: `pnpm test -- tests/unit/engine/FixedStepLoop.test.ts`
 
 Expected: FAIL because `FixedStepLoop` does not exist.
 
@@ -501,9 +511,9 @@ Declare the two functions in `src/types/window.d.ts`. `installHarnessBridge` mus
 Run:
 
 ```bash
-npm test -- tests/unit/engine/FixedStepLoop.test.ts tests/unit/harness/HarnessBridge.test.ts
-npm run build
-npm run dev -- --host 127.0.0.1
+pnpm test -- tests/unit/engine/FixedStepLoop.test.ts tests/unit/harness/HarnessBridge.test.ts
+pnpm build
+pnpm dev -- --host 127.0.0.1
 ```
 
 With the dev server active, run:
@@ -1335,7 +1345,7 @@ Create similarly short forward/turn/pause bursts for paddies, gate, and petirtaa
 
 `docs/TESTING.md` must show:
 
-1. start `npm run dev -- --host 127.0.0.1`
+1. start `pnpm dev -- --host 127.0.0.1`
 2. run the installed client with `--click-selector "#start-button"`
 3. pass one checked-in action JSON
 4. inspect `state-*.json`
@@ -1408,7 +1418,7 @@ Explicitly flag invented composite details as artistic interpretation. Record av
 Run:
 
 ```bash
-npm ls --all
+pnpm list --depth Infinity
 find public/assets third_party/hoshi-no-tani -type f -print
 rg -n "https?://" src public index.html
 ```
@@ -1420,8 +1430,8 @@ Reconcile every result with `NOTICE.md` and `docs/ASSET_PROVENANCE.md`. Producti
 Run:
 
 ```bash
-npm test
-npm run build
+pnpm test
+pnpm build
 git diff --check
 ```
 
@@ -1525,8 +1535,8 @@ Do not bundle unrelated review findings into one change.
 Run:
 
 ```bash
-npm test
-npm run build
+pnpm test
+pnpm build
 git diff --check
 ```
 
