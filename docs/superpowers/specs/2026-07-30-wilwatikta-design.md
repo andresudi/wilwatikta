@@ -46,13 +46,13 @@ NPCs follow the same painterly material language, but they remain genuinely thre
 
 ### 3.2 MIT starting-point strategy
 
-The public Pen will be used as a credited MIT-licensed technical starting point, subject to a dependency and asset audit at import time.
+The public Pen will be used as a credited MIT-licensed technical starting point, subject to a dependency and asset audit at import time. Because CodePen's official archive export requires a logged-in browser and no authenticated export surface was available in the development environment, the user approved an official raw-source fallback on 2026-07-30.
 
 The repository will:
 
-- Preserve an unmodified export in `third_party/hoshi-no-tani/`.
-- Record the source URL, author handle, retrieval date, and source hash.
-- Preserve the applicable MIT copyright and license notice.
+- Preserve unmodified copies of every downloadable public source file under `third_party/hoshi-no-tani/raw/`.
+- Record the Pen URL, author handle, retrieval date, individual file hashes, byte lengths, and a canonical whole-snapshot hash.
+- Preserve CodePen's public-Pen MIT licensing URL and the applicable attribution notice without inventing a copyright year or archive-specific text.
 - Document the reuse and transformation in `NOTICE.md`.
 - Port reusable systems into original project modules instead of continuing development inside the preserved snapshot.
 - Audit every external font, texture, model, sound, package, and remote URL separately. CodePen’s license for the Pen does not automatically license unrelated third-party assets.
@@ -182,7 +182,7 @@ The codebase is organized by responsibility:
 ```text
 wilwatikta/
 ├── third_party/
-│   └── hoshi-no-tani/       # Preserved, credited MIT source snapshot
+│   └── hoshi-no-tani/       # Preserved, credited raw MIT source snapshot
 ├── src/
 │   ├── engine/              # Renderer, frame loop, input, collision, resources
 │   ├── world/               # Terrain, vegetation, landmarks, zones, anchors
@@ -613,7 +613,7 @@ The first playable is accepted when all of the following are true:
 
 ### Licensing
 
-- The original Pen snapshot, source URL, author attribution, retrieval date, source hash, and MIT notice are preserved.
+- The original Pen raw-source snapshot, source URL, author attribution, retrieval date, per-file hashes, canonical snapshot hash, and CodePen MIT licensing evidence are preserved.
 - Every shipped third-party dependency and asset has documented provenance.
 - No unverified remote media is included in the production build.
 

@@ -16,7 +16,7 @@
 - Flat sprites and camera-facing billboards are forbidden for characters at every distance.
 - The Lentils Pen is the explicit benchmark for painterly low-poly geometry, dense wind-driven vegetation, warm late-afternoon light, atmospheric haze, restrained bloom, soft shadows, calm movement, and landscape scale.
 - No Japanese buildings, rail elements, title, names, interface identity, or culturally specific scene content may remain in production modules.
-- The CodePen export, applicable MIT notice, author attribution, source URL, retrieval date, and SHA-256 hash must be preserved under `third_party/hoshi-no-tani/`.
+- The user-approved CodePen raw-source snapshot, CodePen public-Pen MIT licensing evidence, author attribution, source URL, retrieval date, per-file SHA-256 hashes, and canonical snapshot SHA-256 must be preserved under `third_party/hoshi-no-tani/`.
 - All external packages and assets require documented provenance; unclear assets are excluded or replaced.
 - The setting is a fictional Trowulan-inspired settlement around 1365, not an exact reconstruction.
 - Version one has no combat, quests, inventory, economy, dialogue choices, multiplayer, large streaming open world, or full day/night cycle.
@@ -50,8 +50,11 @@ wilwatikta/
 │       └── plans/2026-07-30-wilwatikta-implementation.md
 ├── third_party/
 │   └── hoshi-no-tani/
-│       ├── source-export.zip
-│       ├── export/                     # Unmodified CodePen export
+│       ├── raw/                        # Unmodified public file downloads
+│       │   ├── index.html
+│       │   ├── style.css
+│       │   ├── script.js
+│       │   └── package.json
 │       ├── source-manifest.json
 │       └── SOURCE.md
 ├── public/
@@ -143,8 +146,10 @@ wilwatikta/
 - Create: `LICENSE`
 - Create: `NOTICE.md`
 - Create: `scripts/capture-source-manifest.mjs`
-- Create: `third_party/hoshi-no-tani/source-export.zip`
-- Create: `third_party/hoshi-no-tani/export/**`
+- Create: `third_party/hoshi-no-tani/raw/index.html`
+- Create: `third_party/hoshi-no-tani/raw/style.css`
+- Create: `third_party/hoshi-no-tani/raw/script.js`
+- Create: `third_party/hoshi-no-tani/raw/package.json`
 - Create: `third_party/hoshi-no-tani/source-manifest.json`
 - Create: `third_party/hoshi-no-tani/SOURCE.md`
 - Create: `src/legal/sourceManifest.ts`
@@ -190,22 +195,28 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
 
 Add `node_modules/`, `dist/`, `output/`, `.DS_Store`, and local Vite logs to `.gitignore`.
 
-- [ ] **Step 3: Export and quarantine the original Pen**
+- [ ] **Step 3: Preserve and quarantine the approved raw-source snapshot**
 
-Open the public Pen in the logged-in browser, use **Pen Actions → Export**, and place the downloaded archive at `third_party/hoshi-no-tani/source-export.zip`. Extract it without modifying contents:
+The user approved the raw-source fallback on 2026-07-30 after CodePen's logged-in archive export proved unavailable. The controller downloaded the public files through the read-only CodePen editor's own **Download** action and made them available at:
+
+- `~/Downloads/index.html`
+- `~/Downloads/style.css`
+- `~/Downloads/script.js`
+- `~/Downloads/package.json`
+
+Copy those bytes without modification into `third_party/hoshi-no-tani/raw/`. Before running any downloaded code, inspect file sizes, remote URLs, imports, fonts, images, audio, and model references:
 
 ```bash
-unzip -q third_party/hoshi-no-tani/source-export.zip -d third_party/hoshi-no-tani/export
+wc -c third_party/hoshi-no-tani/raw/*
+rg -n "https?://|@import|url\\(|fetch\\(|Audio|\\.glb|\\.gltf|\\.png|\\.jpg|\\.mp3|\\.wav" third_party/hoshi-no-tani/raw
 ```
 
-Before running any exported code, inspect the included `LICENSE`, all remote URLs, imports, fonts, images, audio, and model references:
+Record the licensing evidence URLs in `SOURCE.md`:
 
-```bash
-find third_party/hoshi-no-tani/export -maxdepth 4 -type f -print
-rg -n "https?://|@import|url\\(|fetch\\(|Audio|\\.glb|\\.gltf|\\.png|\\.jpg|\\.mp3|\\.wav" third_party/hoshi-no-tani/export
-```
+- `https://blog.codepen.io/docs/pens/licensing/`
+- `https://blog.codepen.io/docs/live-view/raw-file-urls/`
 
-Stop and report the exact file if the export does not contain an MIT license or contains an asset whose license cannot be verified.
+CodePen documents public Pens as MIT licensed, but that does not license unrelated remote media. Stop and report the exact reference if any imported asset or dependency has unclear provenance.
 
 - [ ] **Step 4: Write the failing source-manifest test**
 
@@ -214,13 +225,22 @@ import { describe, expect, it } from "vitest";
 import { sourceManifest } from "../../../src/legal/sourceManifest";
 
 describe("sourceManifest", () => {
-  it("pins the credited CodePen export", () => {
+  it("pins every credited CodePen raw source file", () => {
     expect(sourceManifest.author).toBe("Lentils");
     expect(sourceManifest.sourceUrl).toBe(
       "https://codepen.io/editor/lentils801/pen/019f9b4b-10d7-7f77-817f-f4eb83fdb289",
     );
     expect(sourceManifest.retrievedAt).toBe("2026-07-30");
-    expect(sourceManifest.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(sourceManifest.snapshotSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(sourceManifest.files.map((file) => file.path)).toEqual([
+      "index.html",
+      "package.json",
+      "script.js",
+      "style.css",
+    ]);
+    expect(
+      sourceManifest.files.every((file) => /^[a-f0-9]{64}$/.test(file.sha256)),
+    ).toBe(true);
     expect(sourceManifest.license).toBe("MIT");
   });
 });
@@ -240,8 +260,18 @@ Create `scripts/capture-source-manifest.mjs`:
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 
-const archivePath = "third_party/hoshi-no-tani/source-export.zip";
-const bytes = await readFile(archivePath);
+const paths = ["index.html", "package.json", "script.js", "style.css"];
+const files = [];
+const snapshotHash = createHash("sha256");
+
+for (const path of paths) {
+  const bytes = await readFile(`third_party/hoshi-no-tani/raw/${path}`);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  files.push({ path, byteLength: bytes.byteLength, sha256 });
+  snapshotHash.update(`${path}\0${bytes.byteLength}\0`);
+  snapshotHash.update(bytes);
+}
+
 const manifest = {
   title: "Hoshi-no-Tani – The Valley of Stars",
   author: "Lentils",
@@ -249,8 +279,12 @@ const manifest = {
   sourceUrl:
     "https://codepen.io/editor/lentils801/pen/019f9b4b-10d7-7f77-817f-f4eb83fdb289",
   retrievedAt: "2026-07-30",
-  sha256: createHash("sha256").update(bytes).digest("hex"),
+  snapshotMethod: "sha256(filename + NUL + byteLength + NUL + bytes), sorted by filename",
+  snapshotSha256: snapshotHash.digest("hex"),
+  files,
   license: "MIT",
+  licenseEvidenceUrl: "https://blog.codepen.io/docs/pens/licensing/",
+  rawFilesEvidenceUrl: "https://blog.codepen.io/docs/live-view/raw-file-urls/",
 };
 
 await writeFile(
@@ -272,14 +306,22 @@ export interface SourceManifest {
   readonly authorHandle: string;
   readonly sourceUrl: string;
   readonly retrievedAt: string;
-  readonly sha256: string;
+  readonly snapshotMethod: string;
+  readonly snapshotSha256: string;
+  readonly files: ReadonlyArray<{
+    readonly path: string;
+    readonly byteLength: number;
+    readonly sha256: string;
+  }>;
   readonly license: "MIT";
+  readonly licenseEvidenceUrl: string;
+  readonly rawFilesEvidenceUrl: string;
 }
 
 export const sourceManifest = manifest satisfies SourceManifest;
 ```
 
-Copy the export’s MIT notice verbatim into `third_party/hoshi-no-tani/SOURCE.md`, alongside the manifest data. Add Lentils, the Pen URL, the source hash, and a clear transformed-work statement to `NOTICE.md`. Use the standard MIT text for project-owned code in the root `LICENSE`.
+Write `third_party/hoshi-no-tani/SOURCE.md` with the exact manifest data, the two CodePen evidence URLs, the user-approved fallback decision, and a statement that no archive-specific copyright year or license file was invented. Add Lentils, the Pen URL, the per-file hashes, canonical snapshot hash, CodePen MIT evidence URL, and a clear transformed-work statement to `NOTICE.md`. Use the standard MIT text for project-owned code in the root `LICENSE`.
 
 - [ ] **Step 7: Verify legal metadata, build shell, and record progress**
 
@@ -514,7 +556,7 @@ Read the preserved HTML, CSS, JavaScript, shader code, and package imports. Reco
 - Camera field of view, movement speed, and near/far planes
 - Every external dependency or remote asset
 
-Port concepts only from audited MIT-covered files. Do not edit the preserved export.
+Port concepts only from audited MIT-covered files. Do not edit the preserved raw snapshot.
 
 - [ ] **Step 2: Write failing wind and terrain tests**
 
