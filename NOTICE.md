@@ -19,9 +19,9 @@ The raw source snapshot contains the following files:
 
 The root `LICENSE` applies to project-owned Wilwatikta code and documentation. The preserved raw snapshot and its attribution are documented separately in `third_party/hoshi-no-tani/SOURCE.md`.
 
-## Production dependencies
+## Application and development dependencies
 
-This section concerns dependencies distributed with the Wilwatikta production application. It is separate from the quarantined CodePen source snapshot above.
+This section concerns dependencies used to build or distribute the Wilwatikta application. It is separate from the quarantined CodePen source snapshot above; declaration-only development dependencies are explicitly identified as not bundled.
 
 ### three@0.185.1
 
@@ -37,4 +37,12 @@ Wilwatikta imports the `three` runtime package, resolved by `pnpm-lock.yaml` to 
 
 - Package release: https://www.npmjs.com/package/@types/three/v/0.185.1
 - Upstream declarations: https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/three
+- Upstream MIT license: https://raw.githubusercontent.com/DefinitelyTyped/DefinitelyTyped/master/LICENSE
+
+### @types/node@26.1.2
+
+`@types/node` is a development-only TypeScript declaration package. It type-checks the source-manifest integrity test's Node built-in imports and is not bundled into the production browser application. The lockfile resolves it to `26.1.2`; its upstream DefinitelyTyped project is MIT licensed.
+
+- Package release: https://www.npmjs.com/package/@types/node/v/26.1.2
+- Upstream declarations: https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node
 - Upstream MIT license: https://raw.githubusercontent.com/DefinitelyTyped/DefinitelyTyped/master/LICENSE
