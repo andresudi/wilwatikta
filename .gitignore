@@ -1,2 +1,7 @@
 .superpowers/
 .worktrees/
+node_modules/
+dist/
+output/
+.DS_Store
+vite.config.*.timestamp-*

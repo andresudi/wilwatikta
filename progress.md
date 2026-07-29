@@ -1,0 +1,13 @@
+Original prompt: Build a first-person HTML walking game closely matching Lentils’ Hoshi-no-Tani CodePen, transformed into a living Majapahit-era East Java world with rice fields, village, market, terracotta architecture, volumetric 3D NPCs, and a browser harness/iteration loop. The final build must also be reviewed by the user's Claude Code Opus 5.
+
+## Current status
+
+- Approved design and implementation plan committed.
+- Next: scaffold the Vite/TypeScript/Three.js application and capture the audited CodePen source.
+
+## Source audit
+
+- Preserved the approved raw-source fallback downloaded through CodePen's read-only editor Download action on 2026-07-30.
+- Manifest snapshot hash: `22df19ca529306eb4c9742fedbbc3fa6b0d0d78e3985e064b180b192ef8dab41`.
+- The snapshot contains no remote images, models, recordings, fonts, or audio-media URLs. Its one remote dependency is Three.js r180 from jsDelivr; its MIT license was verified from the official Three.js r180 license.
+- No external assets were excluded.
