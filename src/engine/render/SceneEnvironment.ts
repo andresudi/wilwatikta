@@ -1,4 +1,5 @@
 import {
+  BackSide,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -13,11 +14,17 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
+  ShaderMaterial,
   SphereGeometry,
+  Vector3,
   type Scene,
 } from "three";
 import type { PerspectiveCamera } from "three";
 import type { TerrainField } from "../../world/terrain/TerrainField";
+import {
+  authoredRouteCenterX,
+  authoredRouteHalfWidth,
+} from "../../world/terrain/AuthoredRoute";
 import { VegetationField } from "../../world/vegetation/VegetationField";
 import type { WindField } from "../../world/wind/WindField";
 
@@ -33,12 +40,13 @@ export function createSceneEnvironment(
 ): SceneEnvironment {
   scene.background = new Color("#d9ccb1");
   scene.fog = new FogExp2("#d5c7aa", 0.0036);
+  scene.add(createSkyDome());
 
-  const hemisphere = new HemisphereLight("#ffe1b0", "#405c43", 2.25);
+  const hemisphere = new HemisphereLight("#f7d6a0", "#35483a", 1.5);
   scene.add(hemisphere);
 
-  const sun = new DirectionalLight("#ffd09b", 4.1);
-  sun.position.set(-110, 138, 65);
+  const sun = new DirectionalLight("#ffc487", 4.6);
+  sun.position.set(-140, 74, 86);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1_024, 1_024);
   sun.shadow.camera.near = 1;
@@ -47,7 +55,9 @@ export function createSceneEnvironment(
   sun.shadow.camera.right = 92;
   sun.shadow.camera.top = 92;
   sun.shadow.camera.bottom = -92;
+  sun.shadow.radius = 2.2;
   sun.shadow.bias = -0.00012;
+  sun.shadow.normalBias = 0.018;
   scene.add(sun, sun.target);
   sun.target.position.set(0, 0, -80);
 
@@ -88,7 +98,7 @@ function createTerrain(terrain: TerrainField): Mesh {
     const z = positions.getZ(index);
     const y = terrain.heightAt(x, z);
     positions.setY(index, y);
-    const routeDistance = Math.abs(x - routeCenterX(z));
+    const routeDistance = Math.abs(x - authoredRouteCenterX(z));
     color.copy(greenLow).lerp(greenHigh, Math.min(1, Math.max(0, (y + 4) / 12)));
     if (routeDistance < 8) {
       color.lerp(earth, 1 - routeDistance / 8);
@@ -116,10 +126,9 @@ function createRaisedRoute(terrain: TerrainField): Mesh {
   const indices: number[] = [];
 
   for (let segment = 0; segment <= segments; segment += 1) {
-    const amount = segment / segments;
-    const z = 92 - amount * 505;
-    const center = routeCenterX(z);
-    const halfWidth = 3.2 + amount * 1.15;
+    const z = 92 - (segment / segments) * 505;
+    const center = authoredRouteCenterX(z);
+    const halfWidth = authoredRouteHalfWidth(z);
     for (const side of [-1, 1]) {
       const x = center + side * halfWidth;
       vertices.push(x, terrain.heightAt(x, z) + 0.08, z);
@@ -206,9 +215,9 @@ function createVolcanicHorizon(): Group {
   const group = new Group();
   group.name = "layered-east-java-volcanic-horizon";
   const layers = [
-    { x: -145, z: -350, radius: 118, height: 72, color: "#6f756a" },
-    { x: 105, z: -420, radius: 156, height: 102, color: "#79827b" },
-    { x: -20, z: -510, radius: 190, height: 138, color: "#89918d" },
+    { x: -122, z: -252, radius: 112, height: 82, color: "#536b63" },
+    { x: 112, z: -334, radius: 158, height: 114, color: "#70847e" },
+    { x: -12, z: -428, radius: 204, height: 148, color: "#93a09f" },
   ];
 
   for (const layer of layers) {
@@ -265,8 +274,53 @@ function createSunDisc(): Mesh {
   return sun;
 }
 
-function routeCenterX(z: number): number {
-  return Math.sin(z * 0.008) * 3.2 + Math.sin(z * 0.019) * 1.1;
+function createSkyDome(): Mesh {
+  const material = new ShaderMaterial({
+    side: BackSide,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    uniforms: {
+      uZenith: { value: new Color("#6689a2") },
+      uUpper: { value: new Color("#a8bac1") },
+      uHorizon: { value: new Color("#ead4ad") },
+      uSunGlow: { value: new Color("#ffc27d") },
+      uSunDirection: {
+        value: new Vector3(-0.31, 0.23, -0.92).normalize(),
+      },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vSkyDirection;
+
+      void main() {
+        vSkyDirection = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uZenith;
+      uniform vec3 uUpper;
+      uniform vec3 uHorizon;
+      uniform vec3 uSunGlow;
+      uniform vec3 uSunDirection;
+      varying vec3 vSkyDirection;
+
+      void main() {
+        vec3 direction = normalize(vSkyDirection);
+        float height = clamp(direction.y, 0.0, 1.0);
+        vec3 color = mix(uHorizon, uUpper, smoothstep(0.01, 0.32, height));
+        color = mix(color, uZenith, smoothstep(0.28, 0.92, height));
+        float sunWash = pow(max(dot(direction, uSunDirection), 0.0), 9.0);
+        float sunCore = pow(max(dot(direction, uSunDirection), 0.0), 72.0);
+        color = mix(color, uSunGlow, sunWash * 0.28 + sunCore * 0.5);
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+  });
+  const sky = new Mesh(new SphereGeometry(1_000, 32, 18), material);
+  sky.name = "painted-late-afternoon-sky";
+  sky.renderOrder = -100;
+  return sky;
 }
 
 function mulberry32(seed: number): () => number {

@@ -1,3 +1,5 @@
+import { authoredRouteCenterX } from "./AuthoredRoute";
+
 export class TerrainField {
   constructor(private readonly seed: number) {}
 
@@ -8,7 +10,7 @@ export class TerrainField {
       smoothstep(75, 360, Math.hypot(x - 210, z + 115)) * 2.8;
     let height = broad + detail + volcanicRise - 1.4;
 
-    const routeDistance = Math.abs(x - routeCenterX(z));
+    const routeDistance = Math.abs(x - authoredRouteCenterX(z));
     height *= smoothstep(4, 15, routeDistance);
 
     for (const anchor of LANDMARK_ANCHORS) {
@@ -34,10 +36,6 @@ const LANDMARK_ANCHORS: readonly TerrainAnchor[] = [
   { x: -76, z: -150, height: 1.2, innerRadius: 16, outerRadius: 42 },
   { x: 88, z: -236, height: 2.4, innerRadius: 22, outerRadius: 54 },
 ];
-
-function routeCenterX(z: number): number {
-  return Math.sin(z * 0.008) * 3.2 + Math.sin(z * 0.019) * 1.1;
-}
 
 function valueNoise(x: number, z: number, seed: number): number {
   const x0 = Math.floor(x);

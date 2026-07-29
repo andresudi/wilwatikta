@@ -4,7 +4,7 @@ import {
   Scene,
   SRGBColorSpace,
   WebGLRenderer,
-  PCFSoftShadowMap,
+  PCFShadowMap,
 } from "three";
 import { PainterlyPipeline } from "./PainterlyPipeline";
 
@@ -36,7 +36,7 @@ export class RendererSystem {
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.info.autoReset = false;
     this.pipeline = new PainterlyPipeline(
       this.renderer,

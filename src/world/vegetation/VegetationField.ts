@@ -11,10 +11,11 @@ import {
   Object3D,
 } from "three";
 import type { TerrainField } from "../terrain/TerrainField";
+import { isVegetationPositionAllowed } from "../terrain/AuthoredRoute";
 import type { WindField } from "../wind/WindField";
 
 const CHUNK_SIZE = 24;
-const BLADES_PER_CHUNK = 420;
+const BLADES_PER_CHUNK = 300;
 const FIELD_X_MIN = -72;
 const FIELD_X_MAX = 72;
 const FIELD_Z_MIN = -144;
@@ -31,16 +32,12 @@ export class VegetationField extends Object3D {
   ) {
     super();
     this.name = "bounded-rice-and-grass-field";
-    const geometry = createCrossedBladeGeometry();
+    const geometry = createRiceTuftGeometry();
     const material = this.createWindMaterial();
 
     let chunkIndex = 0;
     for (let z = FIELD_Z_MIN; z < FIELD_Z_MAX; z += CHUNK_SIZE) {
       for (let x = FIELD_X_MIN; x < FIELD_X_MAX; x += CHUNK_SIZE) {
-        if (Math.abs(x + CHUNK_SIZE * 0.5) < 9) {
-          continue;
-        }
-
         const mesh = this.createChunk(
           geometry,
           material,
@@ -85,19 +82,27 @@ export class VegetationField extends Object3D {
     const blade = new Object3D();
     const phases = new Float32Array(BLADES_PER_CHUNK);
     const colors = [
-      new Color("#6f8e42"),
-      new Color("#8faa4d"),
-      new Color("#a8b958"),
-      new Color("#c2b460"),
+      new Color("#78964b"),
+      new Color("#94ad52"),
+      new Color("#b1ba5f"),
+      new Color("#c9b86d"),
     ];
 
-    for (let index = 0; index < BLADES_PER_CHUNK; index += 1) {
+    let index = 0;
+    let attempts = 0;
+    while (index < BLADES_PER_CHUNK && attempts < BLADES_PER_CHUNK * 4) {
+      attempts += 1;
       const localX = (random() - 0.5) * CHUNK_SIZE;
       const localZ = (random() - 0.5) * CHUNK_SIZE;
       const worldX = mesh.position.x + localX;
       const worldZ = mesh.position.z + localZ;
-      const height = 0.72 + random() * 0.88;
-      const width = 0.08 + random() * 0.055;
+
+      if (!isVegetationPositionAllowed(worldX, worldZ)) {
+        continue;
+      }
+
+      const height = 0.58 + random() * 0.72 + random() * 0.24;
+      const width = 0.24 + random() * 0.18;
       blade.position.set(localX, terrain.heightAt(worldX, worldZ) - 0.035, localZ);
       blade.rotation.set(0, random() * Math.PI, 0);
       blade.scale.set(width, height, width);
@@ -106,8 +111,10 @@ export class VegetationField extends Object3D {
       mesh.setMatrixAt(index, transform);
       mesh.setColorAt(index, colors[Math.min(3, Math.floor(random() * 4))]!);
       phases[index] = random() * Math.PI * 2;
+      index += 1;
     }
 
+    mesh.count = index;
     chunkGeometry.setAttribute(
       "iPhase",
       new InstancedBufferAttribute(phases, 1),
@@ -122,11 +129,11 @@ export class VegetationField extends Object3D {
 
   private createWindMaterial(): MeshStandardMaterial {
     const material = new MeshStandardMaterial({
-      color: "#91a94c",
-      emissive: "#415323",
-      emissiveIntensity: 0.42,
+      color: "#ffffff",
+      emissive: "#6f873e",
+      emissiveIntensity: 0.46,
       vertexColors: true,
-      roughness: 0.92,
+      roughness: 0.86,
       metalness: 0,
       side: DoubleSide,
     });
@@ -165,32 +172,59 @@ export class VegetationField extends Object3D {
           );
           float gust = (0.18 + waveA * 0.16 + waveB * 0.10) *
             (0.42 + uWindStrength * 0.92);
-          transformed.x += gust * rootLock * 10.0;
-          transformed.z += gust * rootLock * 4.4;
+          transformed.x += gust * rootLock * 3.4;
+          transformed.z += gust * rootLock * 1.6;
         `,
       );
     };
-    material.customProgramCacheKey = () => "wilwatikta-wind-blade-v1";
+    material.customProgramCacheKey = () => "wilwatikta-wind-rice-tuft-v2";
     return material;
   }
 }
 
-function createCrossedBladeGeometry(): BufferGeometry {
+function createRiceTuftGeometry(): BufferGeometry {
   const geometry = new BufferGeometry();
-  const positions = new Float32Array([
-    -0.5, 0, 0, 0.5, 0, 0, -0.18, 0.72, 0, 0.18, 0.72, 0, 0, 1, 0,
-    0, 0, -0.5, 0, 0, 0.5, 0, 0.72, -0.18, 0, 0.72, 0.18, 0, 1, 0,
-  ]);
-  const uvs = new Float32Array([
-    0, 0, 1, 0, 0.25, 0.72, 0.75, 0.72, 0.5, 1,
-    0, 0, 1, 0, 0.25, 0.72, 0.75, 0.72, 0.5, 1,
-  ]);
-  geometry.setAttribute("position", new BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new BufferAttribute(uvs, 2));
-  geometry.setIndex([
-    0, 1, 2, 1, 3, 2, 2, 3, 4,
-    5, 7, 6, 6, 7, 8, 7, 9, 8,
-  ]);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let leaf = 0; leaf < 3; leaf += 1) {
+    const angle = (leaf / 3) * Math.PI * 2;
+    const sideX = Math.cos(angle);
+    const sideZ = Math.sin(angle);
+    const leanX = -sideZ;
+    const leanZ = sideX;
+    const offset = leaf * 5;
+    const addVertex = (side: number, y: number, lean: number): void => {
+      positions.push(
+        sideX * side + leanX * lean,
+        y,
+        sideZ * side + leanZ * lean,
+      );
+      uvs.push(side / 0.84 + 0.5, y);
+    };
+
+    addVertex(-0.24, 0, 0);
+    addVertex(0.24, 0, 0);
+    addVertex(-0.42, 0.58, 0.08);
+    addVertex(0.42, 0.58, 0.08);
+    addVertex(0, 1, 0.25);
+    indices.push(
+      offset, offset + 1, offset + 2,
+      offset + 1, offset + 3, offset + 2,
+      offset + 2, offset + 3, offset + 4,
+    );
+  }
+
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array(positions), 3),
+  );
+  geometry.setAttribute(
+    "uv",
+    new BufferAttribute(new Float32Array(uvs), 2),
+  );
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
 }
