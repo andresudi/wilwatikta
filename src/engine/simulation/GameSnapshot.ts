@@ -1,0 +1,36 @@
+import type { ZoneId } from "../../world/WorldTypes";
+
+export type GameMode = "loading" | "ready" | "paused" | "error";
+
+export interface GameSnapshot {
+  coordinateSystem: "right-handed metres: +x east, +y up, -z north";
+  mode: GameMode;
+  scenario: string;
+  player: {
+    position: { x: number; y: number; z: number };
+    velocity: { x: number; y: number; z: number };
+    grounded: boolean;
+    zone: ZoneId;
+  };
+  world: {
+    timeOfDay: number;
+    windStrength: number;
+    visibleLandmarks: string[];
+  };
+  npcs: Array<{
+    id: string;
+    role: string;
+    state: string;
+    zone: ZoneId;
+    lod: "near" | "mid" | "far";
+    position: { x: number; y: number; z: number };
+  }>;
+  performance: { fps: number; drawCalls: number; triangles: number };
+  error?: { code: string; message: string };
+}
+
+export interface SimulationRuntime {
+  update(dtSeconds: number): void;
+  render(alpha: number): void;
+  snapshot(): GameSnapshot;
+}
