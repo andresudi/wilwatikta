@@ -529,7 +529,47 @@ Version one does not include:
 
 These exclusions protect the visual quality, crowd believability, and performance of the core walking experience.
 
-## 14. Acceptance Criteria
+## 14. Mandatory Claude Code Opus 5 Review
+
+After implementation and internal verification pass, the current branch must receive a final independent review from the user's local Claude Code installation.
+
+The review gate uses:
+
+- Executable: `~/.local/bin/claude`
+- Installed CLI version at design time: `2.1.220`
+- Non-interactive print mode
+- `--model opus`
+- Read-only or planning permission mode with editing tools disabled
+- Structured JSON output so the resolved model and review result can be recorded
+
+The reviewer receives the design specification, implementation plan, current Git diff and commit history, test commands, captured harness evidence, and instructions to inspect:
+
+- Spec coverage and missing requirements
+- Three.js/WebGL correctness
+- Rendering fidelity to the approved benchmark
+- Player movement and collision
+- NPC geometry, animation, schedules, navigation, and crowd performance
+- Harness determinism and test quality
+- Browser failure handling
+- Dependency, asset provenance, attribution, and license risks
+- Maintainability, unnecessary complexity, and release blockers
+
+Claude Code must not modify the repository during this review. Critical and high-severity findings must be fixed. Medium findings must be fixed or recorded with a concrete rationale. Tests and harness scenarios are rerun after fixes. Material fixes require a follow-up Claude Code review.
+
+The final review record is saved to `docs/reviews/claude-opus-5-final.md` with:
+
+- CLI version
+- Exact review command
+- Commit reviewed
+- Resolved model evidence
+- Findings
+- Resolution for every finding
+- Verification rerun results
+- Follow-up review result when required
+
+The review is considered incomplete if the CLI is unavailable, authentication fails, the requested model does not resolve to Opus 5, or the output cannot be validated. In that case, project completion is blocked and the user is told exactly what must be restored.
+
+## 15. Acceptance Criteria
 
 The first playable is accepted when all of the following are true:
 
@@ -577,7 +617,16 @@ The first playable is accepted when all of the following are true:
 - Every shipped third-party dependency and asset has documented provenance.
 - No unverified remote media is included in the production build.
 
-## 15. References
+### Independent final review
+
+- Claude Code runs in non-editing mode with `--model opus`.
+- Structured output confirms that the resolved model is Opus 5.
+- Critical and high findings are resolved.
+- Medium findings are resolved or documented with a concrete rationale.
+- Tests and harness scenarios pass after review-driven fixes.
+- `docs/reviews/claude-opus-5-final.md` records the evidence and disposition.
+
+## 16. References
 
 - Lentils, `Hoshi-no-Tani – The Valley of Stars`: https://codepen.io/editor/lentils801/pen/019f9b4b-10d7-7f77-817f-f4eb83fdb289
 - Lentils’ original X post: https://x.com/Lentils80/status/2081136109778538917
