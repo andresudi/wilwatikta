@@ -20,31 +20,31 @@ import {
 } from "./player/PlayerController";
 import {
   PlayerCollision,
-  type BoxCollider,
 } from "./player/PlayerCollision";
+import { resolveScenario, type ResolvedScenario } from "./harness/ScenarioRegistry";
+import {
+  WORLD_ROUTE_ZONE_POINTS,
+  WORLD_ZONES,
+  visibleLandmarksAt,
+} from "./world/WorldDefinition";
+import { ZoneTracker } from "./world/zones/ZoneTracker";
+import { buildWilwatiktaWorld } from "./world/buildWilwatiktaWorld";
 
 const coordinateSystem = "right-handed metres: +x east, +y up, -z north" as const;
 const LOOK_SENSITIVITY = 0.002;
-const START_Z = 68;
-const PADDY_WATER_COLLIDERS: readonly BoxCollider[] = [30, -18, -70, -124]
-  .flatMap((z) =>
-    [-43, 43].map((x) => ({
-      minX: x - 22,
-      maxX: x + 22,
-      minY: -20,
-      maxY: 20,
-      minZ: z - 6.5,
-      maxZ: z + 6.5,
-    })),
-  );
 
 export class GameApp implements SimulationRuntime {
   private mode: GameMode = "loading";
   private timeSeconds = 0;
   private readonly renderer: RendererSystem;
-  private readonly wind = new WindField(1365);
-  private readonly terrain = new TerrainField(1365);
+  private readonly scenario: ResolvedScenario;
+  private readonly wind: WindField;
+  private readonly terrain: TerrainField;
   private readonly environment: SceneEnvironment;
+  private readonly zoneTracker = new ZoneTracker(
+    WORLD_ZONES,
+    WORLD_ROUTE_ZONE_POINTS,
+  );
   private readonly player: PlayerController;
   private readonly input: InputState;
   private readonly startButton: HTMLButtonElement | null;
@@ -56,6 +56,12 @@ export class GameApp implements SimulationRuntime {
     private readonly browserWindow: Window = window,
     private readonly browserDocument: Document = document,
   ) {
+    this.scenario = resolveScenario(browserWindow.location.href);
+    this.wind = new WindField(
+      this.scenario.seed,
+      this.scenario.windStrength,
+    );
+    this.terrain = new TerrainField(this.scenario.seed);
     this.renderer = new RendererSystem(canvas);
     this.environment = createSceneEnvironment(
       this.renderer.scene,
@@ -63,20 +69,28 @@ export class GameApp implements SimulationRuntime {
       this.terrain,
       this.wind,
     );
+    const world = buildWilwatiktaWorld(this.terrain, this.scenario.seed);
+    this.renderer.scene.add(world.root);
     const reducedMotion =
       browserWindow.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
       false;
     this.player = new PlayerController(
       this.terrain,
-      new PlayerCollision(PADDY_WATER_COLLIDERS),
+      new PlayerCollision(world.colliders),
       {
         spawn: {
-          x: 0,
-          y: this.terrain.heightAt(0, START_Z),
-          z: START_Z,
+          ...this.scenario.spawn.position,
+          y: this.terrain.heightAt(
+            this.scenario.spawn.position.x,
+            this.scenario.spawn.position.z,
+          ),
         },
         reducedMotion,
       },
+    );
+    this.player.look(
+      this.scenario.spawn.yawRadians,
+      this.scenario.spawn.pitchRadians,
     );
     this.input = new InputState(browserWindow, browserDocument, {
       pointerLockTarget: canvas,
@@ -120,6 +134,9 @@ export class GameApp implements SimulationRuntime {
     this.render(0);
     if (this.startButton) {
       this.startButton.disabled = false;
+    }
+    if (this.scenario.harness && this.startOverlay) {
+      this.startOverlay.hidden = true;
     }
   }
 
@@ -171,13 +188,18 @@ export class GameApp implements SimulationRuntime {
   }
 
   snapshot(): GameSnapshot {
-    const wind = this.wind.sample(0, 0, this.timeSeconds);
+    const wind = this.wind.sample(
+      this.player.position.x,
+      this.player.position.z,
+      this.timeSeconds,
+    );
     const stats = this.renderer.stats();
+    const zone = this.zoneTracker.zoneAt(this.player.position);
 
     return {
       coordinateSystem,
       mode: this.mode,
-      scenario: "wilwatikta-first-playable",
+      scenario: this.scenario.id,
       player: {
         position: { ...this.player.position },
         velocity: { ...this.player.velocity },
@@ -185,16 +207,14 @@ export class GameApp implements SimulationRuntime {
         yaw: this.player.yaw,
         pitch: this.player.pitch,
         headBobOffset: this.player.headBobOffset,
-        zone: "paddies",
+        zone,
       },
       world: {
-        timeOfDay: 16,
+        seed: this.scenario.seed,
+        scenarioFallback: this.scenario.usedFallback,
+        timeOfDay: this.scenario.timeOfDay,
         windStrength: Number(wind.strength.toFixed(3)),
-        visibleLandmarks: [
-          "rice paddies",
-          "raised dike path",
-          "volcanic ridge",
-        ],
+        visibleLandmarks: visibleLandmarksAt(this.player.position),
       },
       npcs: [],
       performance: {

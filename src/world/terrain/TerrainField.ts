@@ -1,4 +1,5 @@
 import { authoredRouteCenterX } from "./AuthoredRoute";
+import { WORLD_ROUTE } from "../WorldDefinition";
 
 export class TerrainField {
   constructor(private readonly seed: number) {}
@@ -18,6 +19,8 @@ export class TerrainField {
       const blend = 1 - smoothstep(anchor.innerRadius, anchor.outerRadius, distance);
       height = height * (1 - blend) + anchor.height * blend;
     }
+    const worldRouteDistance = distanceToWorldRoute(x, z);
+    height *= smoothstep(5, 17, worldRouteDistance);
 
     return height;
   }
@@ -32,10 +35,43 @@ interface TerrainAnchor {
 }
 
 const LANDMARK_ANCHORS: readonly TerrainAnchor[] = [
-  { x: 0, z: 0, height: 0, innerRadius: 6, outerRadius: 22 },
-  { x: -76, z: -150, height: 1.2, innerRadius: 16, outerRadius: 42 },
-  { x: 88, z: -236, height: 2.4, innerRadius: 22, outerRadius: 54 },
+  { x: 0, z: 0, height: 0, innerRadius: 24, outerRadius: 42 },
+  { x: 8, z: -165, height: 0, innerRadius: 24, outerRadius: 40 },
+  { x: 132, z: -258, height: 0, innerRadius: 28, outerRadius: 46 },
+  { x: 280, z: -210, height: 0, innerRadius: 24, outerRadius: 42 },
+  { x: 340, z: -70, height: 0, innerRadius: 18, outerRadius: 32 },
+  { x: 250, z: 90, height: 0, innerRadius: 22, outerRadius: 38 },
 ];
+
+function distanceToWorldRoute(x: number, z: number): number {
+  let nearest = Number.POSITIVE_INFINITY;
+  for (let index = 1; index < WORLD_ROUTE.length; index += 1) {
+    const start = WORLD_ROUTE[index - 1]!;
+    const end = WORLD_ROUTE[index]!;
+    const deltaX = end.x - start.x;
+    const deltaZ = end.z - start.z;
+    const lengthSquared = deltaX * deltaX + deltaZ * deltaZ;
+    const amount =
+      lengthSquared === 0
+        ? 0
+        : Math.min(
+            1,
+            Math.max(
+              0,
+              ((x - start.x) * deltaX + (z - start.z) * deltaZ) /
+                lengthSquared,
+            ),
+          );
+    nearest = Math.min(
+      nearest,
+      Math.hypot(
+        x - (start.x + deltaX * amount),
+        z - (start.z + deltaZ * amount),
+      ),
+    );
+  }
+  return nearest;
+}
 
 function valueNoise(x: number, z: number, seed: number): number {
   const x0 = Math.floor(x);

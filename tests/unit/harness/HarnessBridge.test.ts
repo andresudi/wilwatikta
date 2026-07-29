@@ -26,6 +26,8 @@ const readySnapshot: GameSnapshot = {
     zone: "paddies",
   },
   world: {
+    seed: 1365,
+    scenarioFallback: false,
     timeOfDay: 16,
     windStrength: 0.2,
     visibleLandmarks: ["rice paddies"],

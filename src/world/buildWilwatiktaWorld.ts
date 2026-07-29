@@ -1,0 +1,412 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  Group,
+  IcosahedronGeometry,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  PlaneGeometry,
+} from "three";
+import type { BoxCollider } from "../player/PlayerCollision";
+import type {
+  ActivityAnchorDefinition,
+  LandmarkBuild,
+} from "./ActivityAnchorDefinition";
+import { LANDMARKS, WORLD_ROUTE } from "./WorldDefinition";
+import { buildVillageHouses } from "./landmarks/HouseFactory";
+import {
+  buildCraftYard,
+  buildMarket,
+} from "./landmarks/MarketFactory";
+import { buildPetirtaan } from "./landmarks/PetirtaanFactory";
+import { buildSplitGate } from "./landmarks/SplitGateFactory";
+import type { TerrainField } from "./terrain/TerrainField";
+import type { Vec3 } from "./WorldTypes";
+
+export interface WilwatiktaWorldBuild {
+  root: Group;
+  colliders: readonly BoxCollider[];
+  anchors: readonly ActivityAnchorDefinition[];
+}
+
+const earthMaterial = new MeshStandardMaterial({
+  color: "#bc9060",
+  roughness: 1,
+  flatShading: true,
+});
+const branchMaterial = new MeshStandardMaterial({
+  color: "#a77a4c",
+  roughness: 1,
+  flatShading: true,
+});
+const irrigationMaterial = new MeshStandardMaterial({
+  color: "#6c9585",
+  roughness: 0.34,
+  metalness: 0.04,
+  transparent: true,
+  opacity: 0.84,
+});
+
+export function buildWilwatiktaWorld(
+  terrain: TerrainField,
+  seed: number,
+): WilwatiktaWorldBuild {
+  const root = new Group();
+  root.name = "wilwatikta-seamless-world";
+  const colliders: BoxCollider[] = [];
+  const anchors: ActivityAnchorDefinition[] = [];
+
+  root.add(createWorldTerrain(terrain));
+  root.add(createPathRibbon("closed-raised-dike-route", WORLD_ROUTE, terrain, 3.5));
+  root.add(createOptionalBranches(terrain));
+
+  const irrigation = createPaddyIrrigation(terrain);
+  root.add(irrigation.root);
+  colliders.push(...irrigation.colliders);
+
+  const landmarkBuilds: LandmarkBuild[] = [
+    buildVillageHouses(landmarkPosition("village-houses")),
+    buildMarket(landmarkPosition("living-market")),
+    buildCraftYard(landmarkPosition("terracotta-craft-yard")),
+    buildSplitGate(landmarkPosition("split-gate")),
+    buildPetirtaan(landmarkPosition("petirtaan-water-enclosure")),
+  ];
+  for (const landmark of landmarkBuilds) {
+    root.add(landmark.root);
+    colliders.push(...landmark.colliders);
+    anchors.push(...landmark.anchors);
+  }
+
+  root.add(createBambooChunks(terrain, seed));
+  root.add(createNaturalBoundaryVegetation(terrain, seed + 819));
+  colliders.push(...createWorldBoundaryColliders());
+
+  return { root, colliders, anchors };
+}
+
+function createWorldTerrain(terrain: TerrainField): Mesh {
+  const geometry = new PlaneGeometry(560, 560, 70, 70);
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(155, 0, -65);
+  const positions = geometry.getAttribute("position");
+  const colors: number[] = [];
+  const field = new Color("#6f8447");
+  const wet = new Color("#556f4b");
+  const dry = new Color("#9a7448");
+  const color = new Color();
+
+  for (let index = 0; index < positions.count; index += 1) {
+    const x = positions.getX(index);
+    const z = positions.getZ(index);
+    const y = terrain.heightAt(x, z);
+    positions.setY(index, y - 0.03);
+    color.copy(field);
+    const moisture = Math.max(0, 1 - Math.hypot(x, z + 30) / 180);
+    color.lerp(wet, moisture * 0.5);
+    const eastward = Math.max(0, Math.min(1, (x - 140) / 220));
+    color.lerp(dry, eastward * 0.34);
+    colors.push(color.r, color.g, color.b);
+  }
+  geometry.setAttribute(
+    "color",
+    new BufferAttribute(new Float32Array(colors), 3),
+  );
+  geometry.computeVertexNormals();
+  const material = new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 1,
+    flatShading: true,
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.name = "sculpted-seamless-route-terrain";
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function createOptionalBranches(terrain: TerrainField): Group {
+  const group = new Group();
+  group.name = "three-reconnecting-optional-branches";
+  const branches = [
+    {
+      name: "market-optional-branch",
+      points: [
+        WORLD_ROUTE[2],
+        { x: 164, y: 0, z: -285 },
+        { x: 224, y: 0, z: -262 },
+        WORLD_ROUTE[3],
+      ],
+    },
+    {
+      name: "craft-optional-branch",
+      points: [
+        WORLD_ROUTE[3],
+        { x: 305, y: 0, z: -178 },
+        { x: 354, y: 0, z: -128 },
+        WORLD_ROUTE[4],
+      ],
+    },
+    {
+      name: "water-optional-branch",
+      points: [
+        WORLD_ROUTE[5],
+        { x: 222, y: 0, z: 125 },
+        { x: 160, y: 0, z: 166 },
+        WORLD_ROUTE[6],
+      ],
+    },
+  ] as const;
+
+  for (const branch of branches) {
+    group.add(
+      createPathRibbon(branch.name, branch.points, terrain, 2.1, branchMaterial),
+    );
+  }
+  return group;
+}
+
+function createPathRibbon(
+  name: string,
+  points: readonly Vec3[],
+  terrain: TerrainField,
+  halfWidth: number,
+  material: MeshStandardMaterial = earthMaterial,
+): Mesh {
+  const vertices: number[] = [];
+  const indices: number[] = [];
+
+  for (let index = 1; index < points.length; index += 1) {
+    const start = points[index - 1]!;
+    const end = points[index]!;
+    const dx = end.x - start.x;
+    const dz = end.z - start.z;
+    const length = Math.hypot(dx, dz) || 1;
+    const perpendicularX = (-dz / length) * halfWidth;
+    const perpendicularZ = (dx / length) * halfWidth;
+    const offset = vertices.length / 3;
+    for (const point of [start, end]) {
+      for (const side of [-1, 1]) {
+        const x = point.x + perpendicularX * side;
+        const z = point.z + perpendicularZ * side;
+        vertices.push(x, terrain.heightAt(x, z) + 0.09, z);
+      }
+    }
+    indices.push(
+      offset,
+      offset + 2,
+      offset + 1,
+      offset + 1,
+      offset + 2,
+      offset + 3,
+    );
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array(vertices), 3),
+  );
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new Mesh(geometry, material);
+  mesh.name = name;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function createPaddyIrrigation(terrain: TerrainField): {
+  root: Group;
+  colliders: readonly BoxCollider[];
+} {
+  const root = new Group();
+  root.name = "authored-paddy-irrigation";
+  const colliders: BoxCollider[] = [];
+  for (const z of [30, -18, -70, -124]) {
+    for (const x of [-43, 43]) {
+      const water = new Mesh(new PlaneGeometry(42, 12), irrigationMaterial);
+      water.name = "shallow-irrigation-water";
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(x, terrain.heightAt(x, z) + 0.055, z);
+      water.receiveShadow = true;
+      root.add(water);
+      colliders.push({
+        minX: x - 21,
+        maxX: x + 21,
+        minY: -20,
+        maxY: 20,
+        minZ: z - 6,
+        maxZ: z + 6,
+      });
+    }
+  }
+  return { root, colliders };
+}
+
+function createBambooChunks(terrain: TerrainField, seed: number): Group {
+  const root = new Group();
+  root.name = "chunked-bamboo-return-grove";
+  const stalkGeometry = new CylinderGeometry(0.16, 0.24, 8, 7);
+  const stalkMaterial = new MeshStandardMaterial({
+    color: "#607844",
+    roughness: 0.9,
+    flatShading: true,
+  });
+  const leafGeometry = new IcosahedronGeometry(0.9, 0);
+  const leafMaterial = new MeshStandardMaterial({
+    color: "#425e3d",
+    roughness: 1,
+    flatShading: true,
+  });
+  const random = mulberry32(seed);
+  const chunkCenters = [
+    { x: 65, z: 128 },
+    { x: 95, z: 168 },
+    { x: 135, z: 150 },
+    { x: 165, z: 112 },
+  ] as const;
+
+  for (let chunkIndex = 0; chunkIndex < chunkCenters.length; chunkIndex += 1) {
+    const center = chunkCenters[chunkIndex]!;
+    const stalks = new InstancedMesh(
+      stalkGeometry,
+      stalkMaterial,
+      34,
+    );
+    stalks.name = `bamboo-detail-chunk-${chunkIndex + 1}`;
+    const leaves = new InstancedMesh(leafGeometry, leafMaterial, 34);
+    leaves.name = `bamboo-leaf-chunk-${chunkIndex + 1}`;
+    const transform = new Object3D();
+
+    for (let index = 0; index < 34; index += 1) {
+      const x = center.x + (random() - 0.5) * 28;
+      const z = center.z + (random() - 0.5) * 25;
+      const height = 6.5 + random() * 4.5;
+      transform.position.set(x, terrain.heightAt(x, z) + height * 0.5, z);
+      transform.rotation.set(
+        (random() - 0.5) * 0.04,
+        random() * Math.PI,
+        (random() - 0.5) * 0.04,
+      );
+      transform.scale.set(0.8 + random() * 0.45, height / 8, 0.8 + random() * 0.45);
+      transform.updateMatrix();
+      stalks.setMatrixAt(index, transform.matrix);
+
+      transform.position.y = terrain.heightAt(x, z) + height;
+      transform.rotation.set(0, random() * Math.PI, 0);
+      transform.scale.set(1.2 + random(), 0.55 + random() * 0.45, 1.4 + random());
+      transform.updateMatrix();
+      leaves.setMatrixAt(index, transform.matrix);
+    }
+    stalks.instanceMatrix.needsUpdate = true;
+    leaves.instanceMatrix.needsUpdate = true;
+    stalks.castShadow = true;
+    leaves.castShadow = true;
+    stalks.computeBoundingSphere();
+    leaves.computeBoundingSphere();
+    root.add(stalks, leaves);
+  }
+  return root;
+}
+
+function createNaturalBoundaryVegetation(
+  terrain: TerrainField,
+  seed: number,
+): Group {
+  const root = new Group();
+  root.name = "vegetated-natural-world-boundary";
+  const geometry = new IcosahedronGeometry(1, 1);
+  const material = new MeshStandardMaterial({
+    color: "#425c3b",
+    roughness: 1,
+    flatShading: true,
+  });
+  const shrubs = new InstancedMesh(geometry, material, 104);
+  shrubs.name = "bounded-broadleaf-masses";
+  const random = mulberry32(seed);
+  const transform = new Matrix4();
+  const plant = new Object3D();
+
+  for (let index = 0; index < 104; index += 1) {
+    const side = index % 4;
+    const amount = random();
+    const x =
+      side === 0
+        ? -105
+        : side === 1
+          ? 415
+          : -105 + amount * 520;
+    const z =
+      side === 2
+        ? -330
+        : side === 3
+          ? 195
+          : -330 + amount * 525;
+    const scale = 2.5 + random() * 5.5;
+    plant.position.set(x, terrain.heightAt(x, z) + scale * 0.55, z);
+    plant.rotation.set(0, random() * Math.PI, 0);
+    plant.scale.set(scale * (0.8 + random() * 0.5), scale, scale);
+    plant.updateMatrix();
+    transform.copy(plant.matrix);
+    shrubs.setMatrixAt(index, transform);
+  }
+  shrubs.instanceMatrix.needsUpdate = true;
+  shrubs.computeBoundingSphere();
+  shrubs.castShadow = true;
+  root.add(shrubs);
+  return root;
+}
+
+function createWorldBoundaryColliders(): readonly BoxCollider[] {
+  return [
+    {
+      minX: -125,
+      maxX: -100,
+      minY: -20,
+      maxY: 30,
+      minZ: -350,
+      maxZ: 215,
+    },
+    {
+      minX: 410,
+      maxX: 435,
+      minY: -20,
+      maxY: 30,
+      minZ: -350,
+      maxZ: 215,
+    },
+    {
+      minX: -125,
+      maxX: 435,
+      minY: -20,
+      maxY: 30,
+      minZ: -355,
+      maxZ: -330,
+    },
+    {
+      minX: -125,
+      maxX: 435,
+      minY: -20,
+      maxY: 30,
+      minZ: 195,
+      maxZ: 220,
+    },
+  ];
+}
+
+function landmarkPosition(id: (typeof LANDMARKS)[number]["id"]): Vec3 {
+  return LANDMARKS.find((landmark) => landmark.id === id)!.position;
+}
+
+function mulberry32(seed: number): () => number {
+  let value = seed >>> 0;
+  return () => {
+    value = (value + 0x6d2b79f5) | 0;
+    let result = Math.imul(value ^ (value >>> 15), 1 | value);
+    result ^= result + Math.imul(result ^ (result >>> 7), 61 | result);
+    return ((result ^ (result >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}

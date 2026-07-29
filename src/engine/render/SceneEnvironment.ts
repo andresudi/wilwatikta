@@ -61,9 +61,6 @@ export function createSceneEnvironment(
   scene.add(sun, sun.target);
   sun.target.position.set(0, 0, -80);
 
-  scene.add(createTerrain(terrain));
-  scene.add(createRaisedRoute(terrain));
-  scene.add(createIrrigationBands(terrain));
   scene.add(createVolcanicHorizon());
   scene.add(createCloudBank());
   scene.add(createSunDisc());

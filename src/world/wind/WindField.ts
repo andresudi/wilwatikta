@@ -6,7 +6,10 @@ export interface WindSample {
 export class WindField {
   private readonly phase: number;
 
-  constructor(seed: number) {
+  constructor(
+    seed: number,
+    private readonly meanStrength?: number,
+  ) {
     this.phase = seededUnit(seed) * Math.PI * 2;
   }
 
@@ -17,9 +20,13 @@ export class WindField {
     );
     const envelope =
       0.5 + 0.5 * Math.sin(timeSeconds * 0.17 + this.phase * 0.5);
-    const strength = clamp01(
+    const sampledStrength = clamp01(
       0.42 + waveA * 0.22 + waveB * 0.14 + envelope * 0.18,
     );
+    const strength =
+      this.meanStrength === undefined
+        ? sampledStrength
+        : clamp01(this.meanStrength + (sampledStrength - 0.5) * 0.55);
     const heading = 2.18 + waveB * 0.09;
 
     return {

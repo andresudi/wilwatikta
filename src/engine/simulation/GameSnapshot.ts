@@ -16,6 +16,8 @@ export interface GameSnapshot {
     zone: ZoneId;
   };
   world: {
+    seed: number;
+    scenarioFallback: boolean;
     timeOfDay: number;
     windStrength: number;
     visibleLandmarks: string[];

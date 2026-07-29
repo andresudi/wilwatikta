@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TerrainField } from "../../../src/world/terrain/TerrainField";
+import { LANDMARKS, SPAWNS } from "../../../src/world/WorldDefinition";
 
 describe("TerrainField", () => {
   it("keeps the authored route surface stable", () => {
@@ -18,5 +19,30 @@ describe("TerrainField", () => {
       first.heightAt(180, 140),
       5,
     );
+  });
+
+  it("keeps authored landmark footprints and scenario viewpoints above clipping terrain", () => {
+    const terrain = new TerrainField(1365);
+    const footprints = LANDMARKS.filter(
+      (landmark) => landmark.id !== "bamboo-return",
+    ).flatMap((landmark) => [
+      landmark.position,
+      { ...landmark.position, x: landmark.position.x - 8 },
+      { ...landmark.position, x: landmark.position.x + 8 },
+      { ...landmark.position, z: landmark.position.z - 8 },
+      { ...landmark.position, z: landmark.position.z + 8 },
+    ]);
+    for (const point of footprints) {
+      expect(
+        terrain.heightAt(point.x, point.z),
+        `landmark footprint ${JSON.stringify(point)}`,
+      ).toBeCloseTo(0, 1);
+    }
+    for (const spawn of Object.values(SPAWNS)) {
+      expect(
+        terrain.heightAt(spawn.position.x, spawn.position.z),
+        `scenario spawn ${spawn.id}`,
+      ).toBeCloseTo(0, 1);
+    }
   });
 });
