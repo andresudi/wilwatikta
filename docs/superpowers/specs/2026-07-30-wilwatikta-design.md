@@ -1,9 +1,9 @@
 # Wilwatikta: A Walk Through Majapahit
 
-**Status:** Approved design  
-**Date:** 2026-07-30  
-**Repository:** `wilwatikta`  
-**Target:** Desktop browser, first playable release  
+**Status:** Approved design
+**Date:** 2026-07-30
+**Repository:** `wilwatikta`
+**Target:** Desktop browser, first playable release
 
 ## 1. Product Summary
 
@@ -98,22 +98,22 @@ There are no loading screens between areas.
 
 ### 5.2 Route
 
-1. **Rice-field beginning**  
+1. **Rice-field beginning**
    The player starts on a raised path beside paddies. Wind, insects, irrigation water, and the volcanic horizon establish the game’s visual and sonic scale.
 
-2. **Village edge**  
+2. **Village edge**
    Timber and thatch houses, smoke, tools, children, residents, and returning farmers introduce habitation without immediately crowding the player.
 
-3. **Living market**  
+3. **Living market**
    This is the social center and the densest crowd scene. The player passes among stalls, vendors, buyers, porters, families, guards, craft workers, and travelers.
 
-4. **Terracotta craft yard and split gate**  
+4. **Terracotta craft yard and split gate**
    The route reveals material culture before arriving at monumental red-brick architecture. It should feel like part of a functioning settlement, not an isolated museum piece.
 
-5. **Water sanctuary edge**  
+5. **Water sanctuary edge**
    A quieter `petirtaan`-inspired place changes the palette and soundscape. The player receives a reflective pause after the market.
 
-6. **Bamboo return**  
+6. **Bamboo return**
    Bamboo and dense vegetation hide the world boundary and fold the path naturally back toward the starting landscape.
 
 Short optional branches near the market, craft yard, and water allow discovery without making the route confusing.
@@ -584,4 +584,3 @@ The first playable is accepted when all of the following are true:
 - CodePen licensing documentation: https://blog.codepen.io/docs/pens/licensing/
 - CodePen Pen documentation: https://blog.codepen.io/docs/pens/
 - UNESCO tentative-list description of the former capital city of Majapahit: https://whc.unesco.org/en/tentativelists/5466/
-
