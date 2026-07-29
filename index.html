@@ -10,7 +10,21 @@
     <title>Wilwatikta</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div id="start-overlay" class="game-overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">A quiet walk through East Java, 1365</p>
+          <h1>Wilwatikta</h1>
+          <button id="start-button" type="button" disabled>
+            Click to walk
+          </button>
+          <p class="controls">
+            Move with WASD or arrow keys. Hold Shift to walk faster. Look
+            with the mouse, press F for fullscreen, and Esc to pause.
+          </p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -20,6 +20,9 @@ const readySnapshot: GameSnapshot = {
     position: { x: 0, y: 0, z: 0 },
     velocity: { x: 0, y: 0, z: 0 },
     grounded: true,
+    yaw: 0,
+    pitch: 0,
+    headBobOffset: 0,
     zone: "paddies",
   },
   world: {

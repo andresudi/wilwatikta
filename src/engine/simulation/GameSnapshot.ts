@@ -10,6 +10,9 @@ export interface GameSnapshot {
     position: { x: number; y: number; z: number };
     velocity: { x: number; y: number; z: number };
     grounded: boolean;
+    yaw: number;
+    pitch: number;
+    headBobOffset: number;
     zone: ZoneId;
   };
   world: {

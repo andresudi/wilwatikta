@@ -37,6 +37,11 @@ body,
   place-items: center;
   padding: 1.5rem;
   background: linear-gradient(135deg, rgb(29 49 40 / 88%), rgb(101 50 29 / 76%));
+  z-index: 1;
+}
+
+.game-overlay[hidden] {
+  display: none;
 }
 
 .overlay-card {
@@ -87,4 +92,19 @@ button {
 button:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;
+}
+
+@media (max-width: 42rem) {
+  .game-overlay {
+    padding: 1rem;
+  }
+
+  .overlay-card {
+    width: min(100%, 30rem);
+    padding: 1.25rem;
+  }
+
+  h1 {
+    font-size: clamp(2.8rem, 18vw, 4.5rem);
+  }
 }

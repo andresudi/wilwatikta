@@ -26,6 +26,7 @@ const resize = (): void => {
 const resizeObserver = new ResizeObserver(resize);
 
 resizeObserver.observe(app);
+window.addEventListener("resize", resize);
 resize();
 game.initialize();
 loop.start();
@@ -35,7 +36,9 @@ window.addEventListener(
   () => {
     loop.stop();
     resizeObserver.disconnect();
+    window.removeEventListener("resize", resize);
     disposeHarnessBridge();
+    game.dispose();
   },
   { once: true },
 );
