@@ -26,3 +26,5 @@
 The user approved this raw-source fallback on 2026-07-30 after CodePen's logged-in archive export was unavailable. The controller downloaded these public files through CodePen's read-only editor Download action, and this directory preserves those bytes without modification.
 
 No archive-specific copyright year or license file has been invented. CodePen's public-Pen licensing guidance is the evidence for the stated MIT license. Any unrelated remote media would require separate provenance review; the audited snapshot contains none.
+
+This document covers only the quarantined CodePen raw-source snapshot. Provenance and license records for Wilwatikta's shipped production dependencies, including `three@0.185.1`, are maintained separately in the root `NOTICE.md`.

@@ -18,3 +18,23 @@ The raw source snapshot contains the following files:
 | `style.css` | `99e9be0f5442fd8071b881ccba21b25cc5a9448a8e81ac7ceee5486a4fd2e1d0` |
 
 The root `LICENSE` applies to project-owned Wilwatikta code and documentation. The preserved raw snapshot and its attribution are documented separately in `third_party/hoshi-no-tani/SOURCE.md`.
+
+## Production dependencies
+
+This section concerns dependencies distributed with the Wilwatikta production application. It is separate from the quarantined CodePen source snapshot above.
+
+### three@0.185.1
+
+Wilwatikta imports the `three` runtime package, resolved by `pnpm-lock.yaml` to version `0.185.1`. Three.js is MIT licensed.
+
+- Package release: https://www.npmjs.com/package/three/v/0.185.1
+- Upstream source (r185): https://github.com/mrdoob/three.js/tree/r185
+- Upstream MIT license (r185): https://raw.githubusercontent.com/mrdoob/three.js/r185/LICENSE
+
+### @types/three@0.185.1
+
+`@types/three` is a development-only TypeScript declaration package. It is used for type checking and is not bundled into the production browser application. The lockfile resolves it to `0.185.1`; its upstream DefinitelyTyped project is MIT licensed.
+
+- Package release: https://www.npmjs.com/package/@types/three/v/0.185.1
+- Upstream declarations: https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/three
+- Upstream MIT license: https://raw.githubusercontent.com/DefinitelyTyped/DefinitelyTyped/master/LICENSE
