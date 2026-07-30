@@ -1,5 +1,6 @@
 import type { Camera, Scene, WebGLRenderer } from "three";
 import { Vector2 } from "three";
+import type { QualityPreset } from "../settings/GameSettings";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -66,6 +67,11 @@ export class PainterlyPipeline {
 
   render(): void {
     this.composer.render();
+  }
+
+  applyQuality(preset: QualityPreset): void {
+    this.bloom.enabled = preset !== "low";
+    this.bloom.strength = preset === "high" ? 0.18 : 0.14;
   }
 
   resize(width: number, height: number, pixelRatio: number): void {

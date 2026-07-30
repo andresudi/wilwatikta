@@ -1,9 +1,15 @@
 import {
+  Color,
   CylinderGeometry,
+  DodecahedronGeometry,
+  DynamicDrawUsage,
   Group,
   IcosahedronGeometry,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
+  Object3D,
   Scene,
 } from "three";
 import type { NpcRole } from "./NpcRole";
@@ -32,6 +38,10 @@ import {
 import type { NavGraph } from "../world/navigation/NavGraph";
 import type { Vec3, ZoneId } from "../world/WorldTypes";
 import { ZoneTracker } from "../world/zones/ZoneTracker";
+import {
+  QUALITY_PRESETS,
+} from "../engine/quality/QualityController";
+import type { QualityPreset } from "../engine/settings/GameSettings";
 
 export type NpcLod = "near" | "mid" | "far";
 
@@ -83,6 +93,9 @@ interface CrowdNpc {
   updateAccumulator: number;
   distanceTraveled: number;
   actionTime: number;
+  variant: CharacterVariant;
+  renderClip: NpcClip;
+  renderPhase: number;
 }
 
 const ROLE_ORDER: readonly NpcRole[] = [
@@ -166,6 +179,7 @@ export class CrowdManager {
   private readonly npcs: CrowdNpc[] = [];
   private readonly neighborBuffer: AvoidanceAgent[] = [];
   private readonly yieldedNpcIds = new Set<string>();
+  private readonly qualityBatch = new CrowdQualityBatch();
   private readonly lastPlayerPosition: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly playerAvoidanceAgent: AvoidanceAgent = {
     id: "player",
@@ -181,6 +195,7 @@ export class CrowdManager {
     mid: 0,
     far: 0,
   };
+  private quality: QualityPreset = "high";
 
   constructor(private readonly options: CrowdManagerOptions) {
     this.terrain = options.terrain;
@@ -188,6 +203,7 @@ export class CrowdManager {
     this.navGraph = options.navGraph;
     this.seed = Number.isSafeInteger(options.seed) ? options.seed : 1365;
     this.root.name = "purposeful-volumetric-crowd";
+    this.root.add(this.qualityBatch.root);
     options.scene.add(this.root);
   }
 
@@ -209,10 +225,14 @@ export class CrowdManager {
 
     for (const npc of this.npcs) {
       const playerDistance = planarDistance(npc.position, playerPosition);
-      const lod = resolveNpcLod(playerDistance);
+      const profile = QUALITY_PRESETS[this.quality];
+      const lod = resolveNpcLod(playerDistance, {
+        near: profile.npcNear,
+        mid: profile.npcMid,
+      });
       if (lod !== npc.lod) {
         npc.lod = lod;
-        applyLodVisibility(npc);
+        applyLodVisibility(npc, this.quality);
       }
       npc.updateAccumulator += dt;
       const interval = NPC_LOD_UPDATE_INTERVALS[lod];
@@ -225,6 +245,16 @@ export class CrowdManager {
       this.updateNpc(npc, elapsed, playerPosition);
     }
     this.completeConversationPairs();
+    this.qualityBatch.update(this.npcs);
+  }
+
+  applyQuality(preset: QualityPreset): void {
+    this.quality = preset;
+    this.qualityBatch.root.visible = preset !== "high";
+    for (const npc of this.npcs) {
+      applyLodVisibility(npc, preset);
+    }
+    this.qualityBatch.update(this.npcs);
   }
 
   snapshotVisible(): CrowdNpcSnapshot[] {
@@ -290,6 +320,7 @@ export class CrowdManager {
         this.createNpc(zone, roles[index]!, index, stagingCenter),
       );
     }
+    this.qualityBatch.setPopulation(this.npcs);
     this.coordinateConversationPairs(true);
     for (let index = 0; index < Math.min(8, this.npcs.length); index += 1) {
       const npc = this.npcs[index]!;
@@ -366,8 +397,11 @@ export class CrowdManager {
       updateAccumulator: NPC_LOD_UPDATE_INTERVALS.far,
       distanceTraveled: 0,
       actionTime: seededUnit(npcSeed, 19) * 4,
+      variant,
+      renderClip: brain.currentClip,
+      renderPhase: 0,
     } satisfies CrowdNpc;
-    applyLodVisibility(npc);
+    applyLodVisibility(npc, this.quality);
     NpcAnimator.apply(
       rig,
       brain.currentClip,
@@ -439,6 +473,8 @@ export class CrowdManager {
       const phase = locomotion
         ? NpcAnimator.phaseFromDistance(npc.distanceTraveled)
         : (npc.actionTime * 0.42) % 1;
+      npc.renderClip = clip;
+      npc.renderPhase = phase;
       NpcAnimator.apply(
         npc.rig,
         clip,
@@ -446,6 +482,8 @@ export class CrowdManager {
         Math.hypot(avoidance.x, avoidance.z),
       );
     } else {
+      npc.renderClip = npc.role === "porter" ? "carry" : "walk";
+      npc.renderPhase = NpcAnimator.phaseFromDistance(npc.distanceTraveled);
       npc.far.rotation.z = Math.sin(npc.actionTime * 1.7) * 0.018;
     }
   }
@@ -456,6 +494,7 @@ export class CrowdManager {
       this.root.remove(npc.container);
     }
     this.npcs.length = 0;
+    this.qualityBatch.setPopulation(this.npcs);
     this.registry.releaseUnusedBy(new Set());
   }
 
@@ -569,19 +608,411 @@ export class CrowdManager {
   }
 }
 
+const QUALITY_BATCH_CAPACITY = 20;
+const qualityBatchGeometry = {
+  lower: new CylinderGeometry(0.24, 0.32, 0.7, 6),
+  torso: new CylinderGeometry(0.21, 0.27, 0.54, 6),
+  head: new DodecahedronGeometry(0.19, 0),
+  limb: new CylinderGeometry(0.055, 0.075, 0.48, 5),
+  pole: new CylinderGeometry(0.018, 0.024, 1.3, 5),
+  load: new CylinderGeometry(0.13, 0.1, 0.24, 5),
+  accessory: new DodecahedronGeometry(0.16, 0),
+};
+const qualityBatchMaterial = new MeshStandardMaterial({
+  color: 0xffffff,
+  roughness: 0.94,
+  metalness: 0,
+  flatShading: true,
+});
+class CrowdQualityBatch {
+  readonly root = new Group();
+
+  private readonly lowers = batchMesh(
+    "batched-lower-bodies",
+    qualityBatchGeometry.lower,
+    QUALITY_BATCH_CAPACITY,
+  );
+  private readonly torsos = batchMesh(
+    "batched-torsos",
+    qualityBatchGeometry.torso,
+    QUALITY_BATCH_CAPACITY,
+  );
+  private readonly heads = batchMesh(
+    "batched-heads",
+    qualityBatchGeometry.head,
+    QUALITY_BATCH_CAPACITY,
+  );
+  private readonly arms = batchMesh(
+    "batched-arms",
+    qualityBatchGeometry.limb,
+    QUALITY_BATCH_CAPACITY * 2,
+  );
+  private readonly legs = batchMesh(
+    "batched-legs",
+    qualityBatchGeometry.limb,
+    QUALITY_BATCH_CAPACITY * 2,
+  );
+  private readonly poles = batchMesh(
+    "batched-porter-poles",
+    qualityBatchGeometry.pole,
+    QUALITY_BATCH_CAPACITY,
+  );
+  private readonly loads = batchMesh(
+    "batched-porter-loads",
+    qualityBatchGeometry.load,
+    QUALITY_BATCH_CAPACITY * 2,
+  );
+  private readonly accessories = batchMesh(
+    "batched-accessories",
+    qualityBatchGeometry.accessory,
+    QUALITY_BATCH_CAPACITY,
+  );
+  private readonly rootMatrix = new Matrix4();
+  private readonly localMatrix = new Matrix4();
+  private readonly rotationMatrix = new Matrix4();
+  private readonly scaleMatrix = new Matrix4();
+  private readonly resultMatrix = new Matrix4();
+  private readonly color = new Color();
+
+  constructor() {
+    this.root.name = "quality-crowd-batch";
+    this.root.visible = false;
+    this.root.add(
+      this.lowers,
+      this.torsos,
+      this.heads,
+      this.arms,
+      this.legs,
+      this.poles,
+      this.loads,
+      this.accessories,
+    );
+  }
+
+  setPopulation(npcs: readonly CrowdNpc[]): void {
+    const count = Math.min(QUALITY_BATCH_CAPACITY, npcs.length);
+    this.lowers.count = count;
+    this.torsos.count = count;
+    this.heads.count = count;
+    this.arms.count = count * 2;
+    this.legs.count = count * 2;
+
+    let porterCount = 0;
+    let accessoryCount = 0;
+    for (let index = 0; index < count; index += 1) {
+      const npc = npcs[index]!;
+      const skin = npc.variant.skin;
+      this.setColor(
+        this.lowers,
+        index,
+        npc.variant.wrappedCloth,
+      );
+      this.setColor(
+        this.torsos,
+        index,
+        npc.variant.upperCloth,
+      );
+      this.setColor(this.heads, index, skin);
+      this.setColor(this.arms, index * 2, skin);
+      this.setColor(this.arms, index * 2 + 1, skin);
+      this.setColor(this.legs, index * 2, skin);
+      this.setColor(this.legs, index * 2 + 1, skin);
+      if (npc.variant.accessory === "pole-load") {
+        this.setColor(this.poles, porterCount, 0x5e3d26);
+        this.setColor(this.loads, porterCount * 2, 0x9a7442);
+        this.setColor(this.loads, porterCount * 2 + 1, 0x9a7442);
+        porterCount += 1;
+      } else if (npc.variant.accessory !== "none") {
+        this.setColor(
+          this.accessories,
+          accessoryCount,
+          accessoryColor(npc.variant.accessory),
+        );
+        accessoryCount += 1;
+      }
+    }
+    this.poles.count = porterCount;
+    this.loads.count = porterCount * 2;
+    this.accessories.count = accessoryCount;
+    for (const mesh of this.meshes()) {
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    this.update(npcs);
+  }
+
+  update(npcs: readonly CrowdNpc[]): void {
+    const count = Math.min(QUALITY_BATCH_CAPACITY, npcs.length);
+    let porterIndex = 0;
+    let accessoryIndex = 0;
+    for (let index = 0; index < count; index += 1) {
+      const npc = npcs[index]!;
+      const heightScale = npc.variant.height / 1.68;
+      const phaseAngle = npc.renderPhase * Math.PI * 2;
+      let hipsOffset = 0;
+      let torsoPitch = 0;
+      let torsoRoll = 0;
+      let armSwing = 0;
+      let legSwing = 0;
+
+      switch (npc.renderClip) {
+        case "walk":
+          legSwing = Math.cos(phaseAngle) * 0.52;
+          armSwing = -legSwing * 0.72;
+          hipsOffset = Math.abs(Math.sin(phaseAngle)) * 0.018;
+          break;
+        case "carry":
+          legSwing = Math.cos(phaseAngle) * 0.3;
+          armSwing = -0.18;
+          torsoRoll = Math.sin(phaseAngle) * 0.025;
+          break;
+        case "browse":
+          torsoPitch = 0.08;
+          armSwing = -0.34;
+          break;
+        case "arrange":
+        case "craft":
+          torsoPitch = 0.12;
+          armSwing = -0.56 + Math.cos(phaseAngle) * 0.12;
+          break;
+        case "unload":
+          torsoPitch = 0.4;
+          armSwing = -0.7;
+          break;
+        case "talk":
+          armSwing = -0.42 + Math.sin(phaseAngle) * 0.1;
+          break;
+        case "sit":
+          hipsOffset = -0.3;
+          legSwing = -1.05;
+          break;
+        case "stand": {
+          const phase = Math.min(1, Math.max(0, npc.renderPhase));
+          const rise = phase * phase * (3 - 2 * phase);
+          hipsOffset = -0.3 * (1 - rise);
+          legSwing = -1.05 * (1 - rise);
+          break;
+        }
+        case "yield":
+          hipsOffset = -0.025;
+          torsoRoll = Math.sin(phaseAngle) * 0.025;
+          break;
+        default:
+          hipsOffset = Math.sin(phaseAngle) * 0.012;
+      }
+
+      this.writePart(
+        this.lowers,
+        index,
+        npc,
+        0,
+        0.46 + hipsOffset,
+        0,
+        heightScale,
+        heightScale,
+        heightScale,
+      );
+      this.writePart(
+        this.torsos,
+        index,
+        npc,
+        0,
+        1.08 + hipsOffset,
+        0,
+        npc.variant.shoulderScale * heightScale,
+        heightScale,
+        heightScale,
+        torsoPitch,
+        torsoRoll,
+      );
+      this.writePart(
+        this.heads,
+        index,
+        npc,
+        0,
+        1.57 + hipsOffset,
+        0,
+        heightScale,
+        heightScale,
+        heightScale,
+      );
+
+      for (const side of [-1, 1]) {
+        const armIndex = index * 2 + (side > 0 ? 1 : 0);
+        const armAngle =
+          npc.renderClip === "yield" ? 0 : armSwing * side;
+        this.writePart(
+          this.arms,
+          armIndex,
+          npc,
+          side * 0.27 * npc.variant.shoulderScale,
+          1.17 + hipsOffset - Math.cos(armAngle) * 0.2,
+          -Math.sin(armAngle) * 0.2,
+          heightScale,
+          heightScale,
+          heightScale,
+          armAngle,
+          npc.renderClip === "yield" ? side * 0.14 : 0,
+        );
+        const legAngle = legSwing * side;
+        this.writePart(
+          this.legs,
+          armIndex,
+          npc,
+          side * 0.12,
+          0.59 + hipsOffset - Math.cos(legAngle) * 0.2,
+          -Math.sin(legAngle) * 0.2,
+          heightScale,
+          heightScale,
+          heightScale,
+          legAngle,
+          npc.renderClip === "yield" ? side * 0.1 : 0,
+        );
+      }
+
+      if (npc.variant.accessory === "pole-load") {
+        this.writePart(
+          this.poles,
+          porterIndex,
+          npc,
+          0,
+          1.37 + hipsOffset,
+          0,
+          heightScale,
+          heightScale,
+          heightScale,
+          0,
+          Math.PI / 2,
+        );
+        for (const side of [-1, 1]) {
+          this.writePart(
+            this.loads,
+            porterIndex * 2 + (side > 0 ? 1 : 0),
+            npc,
+            side * 0.5,
+            1.13 + hipsOffset,
+            0,
+            heightScale,
+            heightScale,
+            heightScale,
+          );
+        }
+        porterIndex += 1;
+      } else if (npc.variant.accessory !== "none") {
+        const leftHand = npc.variant.accessory === "vessel";
+        this.writePart(
+          this.accessories,
+          accessoryIndex,
+          npc,
+          leftHand ? -0.31 : 0.31,
+          0.9 + hipsOffset,
+          0.02,
+          heightScale,
+          npc.variant.accessory === "tool" ? heightScale * 1.8 : heightScale,
+          heightScale,
+          npc.variant.accessory === "tool" ? -0.2 : 0,
+        );
+        accessoryIndex += 1;
+      }
+    }
+    for (const mesh of this.meshes()) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }
+
+  private writePart(
+    mesh: InstancedMesh,
+    index: number,
+    npc: CrowdNpc,
+    x: number,
+    y: number,
+    z: number,
+    scaleX: number,
+    scaleY: number,
+    scaleZ: number,
+    rotationX = 0,
+    rotationZ = 0,
+  ): void {
+    this.rootMatrix.makeRotationY(npc.container.rotation.y);
+    this.rootMatrix.setPosition(
+      npc.position.x,
+      npc.position.y,
+      npc.position.z,
+    );
+    this.localMatrix.makeTranslation(x, y, z);
+    if (rotationX !== 0) {
+      this.rotationMatrix.makeRotationX(rotationX);
+      this.localMatrix.multiply(this.rotationMatrix);
+    }
+    if (rotationZ !== 0) {
+      this.rotationMatrix.makeRotationZ(rotationZ);
+      this.localMatrix.multiply(this.rotationMatrix);
+    }
+    this.scaleMatrix.makeScale(scaleX, scaleY, scaleZ);
+    this.localMatrix.multiply(this.scaleMatrix);
+    this.resultMatrix.multiplyMatrices(this.rootMatrix, this.localMatrix);
+    mesh.setMatrixAt(index, this.resultMatrix);
+  }
+
+  private setColor(mesh: InstancedMesh, index: number, color: number): void {
+    this.color.setHex(color);
+    mesh.setColorAt(index, this.color);
+  }
+
+  private meshes(): readonly InstancedMesh[] {
+    return [
+      this.lowers,
+      this.torsos,
+      this.heads,
+      this.arms,
+      this.legs,
+      this.poles,
+      this.loads,
+      this.accessories,
+    ];
+  }
+}
+
+function batchMesh(
+  name: string,
+  geometry: CylinderGeometry | DodecahedronGeometry,
+  capacity: number,
+): InstancedMesh {
+  const mesh = new InstancedMesh(geometry, qualityBatchMaterial, capacity);
+  mesh.name = name;
+  mesh.count = 0;
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function accessoryColor(
+  accessory: Exclude<CharacterVariant["accessory"], "none" | "pole-load">,
+): number {
+  if (accessory === "vessel") return 0xa5543b;
+  if (accessory === "tool") return 0x5e3d26;
+  return 0x9a7442;
+}
+
 export function populationRangeForZone(
   zone: ZoneId,
 ): readonly [number, number] {
   return POPULATION_RANGES[zone];
 }
 
-export function resolveNpcLod(distanceMeters: number): NpcLod {
+export function resolveNpcLod(
+  distanceMeters: number,
+  thresholds: { near: number; mid: number } = { near: 18, mid: 45 },
+): NpcLod {
   const distance = Math.max(
     0,
     Number.isFinite(distanceMeters) ? distanceMeters : Number.POSITIVE_INFINITY,
   );
-  if (distance <= 18) return "near";
-  if (distance <= 45) return "mid";
+  const near = Math.max(0, thresholds.near);
+  const mid = Math.max(near, thresholds.mid);
+  if (distance <= near) return "near";
+  if (distance <= mid) return "mid";
   return "far";
 }
 
@@ -772,7 +1203,15 @@ function applyInitialSpacing(npcs: readonly CrowdNpc[]): void {
   }
 }
 
-function applyLodVisibility(npc: CrowdNpc): void {
+function applyLodVisibility(
+  npc: CrowdNpc,
+  quality: QualityPreset,
+): void {
+  if (quality !== "high") {
+    npc.rig.root.visible = false;
+    npc.far.visible = false;
+    return;
+  }
   const far = npc.lod === "far";
   npc.rig.root.visible = !far;
   npc.far.visible = far;

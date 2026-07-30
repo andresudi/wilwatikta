@@ -62,7 +62,17 @@ export interface GameSnapshot {
       up: { x: number; y: number; z: number };
     };
   };
-  performance: { fps: number; drawCalls: number; triangles: number };
+  performance: {
+    fps: number | null;
+    drawCalls: number;
+    triangles: number;
+    ready?: boolean;
+    sampleCount?: number;
+    averageFrameMs?: number | null;
+    medianFrameMs?: number | null;
+    worstSustainedFrameMs?: number | null;
+    pixelRatio?: number;
+  };
   error?: { code: string; message: string };
 }
 

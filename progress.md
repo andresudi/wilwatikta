@@ -44,6 +44,12 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
 - The bundled-client gameplay PNG remains byte-identical to the accepted Task 8 image at SHA-256 `bdb521b7d5d68898ef27a50a61f38b4c61dbd1b6babec74f2e4f0163b35b074a`; start/pause UI source and artifacts are unchanged.
 - Fresh review-fix verification passes the focused Task 8 suite at 4 files / 22 tests and the full suite at 24 files / 145 tests. TypeScript and the Vite production build pass; `git diff --check` passes. The existing bundle-size advisory remains for the 646.03 kB minified application chunk.
 
+## Task 9: quality, performance, and resilience RED
+
+- Verified the assigned linked worktree on `feature/wilwatikta-first-playable`; the unchanged baseline passes 24 files / 145 tests.
+- Authored focused contracts before production changes for rolling-window readiness, invalid-duration rejection, real live/manual frame measurement, sustained sub-45 fps downgrade, one-frame stability, no automatic upgrade, separate-window recommendation before auto-reduction, decline/recovery hysteresis, exact preset values, hard DPR caps, reversible application, typed required asset failures and retry, optional fallback with one safe log, accessible recommendation/WebGL/pointer-retry UI, reversible vegetation density plus camera distance/frustum culling, exact preset NPC thresholds, and a bounded Medium instanced articulated crowd path that retains 16 routines/pairing with no sprites.
+- Meaningful RED: the focused seven-file run failed all new production contracts. Three new suites could not resolve the not-yet-created modules; the remaining failures were absent frame measurement callbacks, shell failure/recommendation methods, vegetation density/culling methods, dynamic NPC thresholds, and Medium batched rendering. Existing assertions remained green (20 passed).
+
 ## Current status
 
 - Approved design and implementation plan committed.
@@ -167,3 +173,59 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
 - Final lineup originals under `output/web-game/task-06/final/{near,mid,far,side,back}` were all opened. Near shows six distinct heights, palettes, layered garments, hair/head shapes, articulated poses, grounded feet, cast shadows, and basket/pole/vessel/tool silhouettes; mid and far retain volumetric person silhouettes without sprite substitution. Side and back show real torso/head/cloth/prop depth, separated profiles and rear masses, and no floating or clipped limbs. All states are ready/market with zero browser error artifacts; the development-only matrix remains bounded at 440–561 draw calls and 42,599–45,165 triangles.
 - Lineup-off browser regression: fresh paddies, village, market, gate, and petirtaan originals under `output/web-game/task-06/final/regression/` were all opened and are byte-identical to the accepted Task 5 review captures. All states are ready in the expected zones, `npcs` remains empty for Task 7, no error artifact exists, and ordinary stats remain 87–327 draw calls / 31,841–169,499 triangles.
 - Final verification: full Vitest passes 16 files / 73 tests; TypeScript and the Vite production build pass; `git diff --check` passes. The existing advisory remains for the 601.21 kB minified application chunk.
+
+## Task 9: adaptive quality, bounded rendering, and resilient loading
+
+- RED evidence: the initial focused run had three missing quality/resource
+  suites and nine behavior failures. Tests specify a real 180-frame rolling
+  monitor, sustained-only downgrade decisions, reversible recommendations,
+  exact preset values, hard DPR caps, required/optional asset contracts,
+  WebGL and pointer-lock recovery, vegetation culling, live frame timing, and
+  a bounded Medium crowd render path.
+- Exact Low/Medium/High profiles now drive pixel ratio, shadow-map size and
+  distance, vegetation density/draw distance, NPC LOD update thresholds,
+  particle density, and bloom. All changes are reversible through Settings.
+  A declined recommendation is suppressed until recovery reaches 52 FPS;
+  sustained sub-45 FPS first recommends, then reduces automatically only
+  after another full slow window.
+- Performance metrics come from real live `requestAnimationFrame` deltas (or
+  explicitly measured manual work), never a fabricated harness FPS. Snapshot
+  telemetry publishes readiness/sample count, FPS, average/median/worst
+  sustained frame time, DPR, draw calls, and triangles.
+- Low and Medium preserve all 16 authored NPCs and behaviors while using
+  eight instanced articulated body/prop batches. High retains the full Task 6
+  rigs. Vegetation culls chunks by camera frustum and quality draw distance
+  while reusing frame-loop objects.
+- Visual debugging found that the simplified crowd enabled per-vertex colors
+  on primitive geometry with no `color` attribute. Three multiplied valid
+  instance colors by the missing black vertex color. A focused regression
+  failed `true` versus required `false`; removing only `vertexColors` fixed
+  the black silhouettes. A pure original-palette control remained readable,
+  so no diagnostic HDR gain or palette lift was retained.
+- Browser profile machine: Apple arm64, macOS 26.2; Headless Chrome
+  151.0.7922.34 with SwiftShader; viewport `1200×800`, device DPR `2`.
+  Rendering was sampled for 180 real live frames while simulation was paused
+  after confirming the same active market pair/routines, making preset
+  workloads comparable. SwiftShader FPS is diagnostic, not representative of
+  hardware-accelerated player performance.
+- Final Low: effective DPR `0.85`, median `22.018 FPS`, worst sustained
+  `50.007 ms`, 172 draw calls, 34,792 triangles.
+- Final Medium: effective DPR `1.15`, median `7.426 FPS`, worst sustained
+  `142.857 ms`, 193 draw calls, 35,957 triangles. This is 57 calls below the
+  `<250` working target.
+- Final High: effective DPR `1.5`, median `4.165 FPS`, worst sustained
+  `249.027 ms`, 672 draw calls, 47,421 triangles.
+- Every preset held 16 NPCs, all eight roles, one active pair, zero duplicate
+  reservations, and no captured page/console errors. All nine final
+  original-resolution images in `output/web-game/task-09/final/` were opened
+  and accepted: volumetric people, warm palette, market character, and
+  preset-appropriate detail remain readable without overlays or silhouettes.
+- Recovery adapters prove: pointer-lock denial leaves an enabled
+  `Retry mouse capture` control; WebGL absence yields an accessible
+  `WEBGL_UNAVAILABLE` alert and error snapshot; required asset failure exposes
+  only the safe `REQUIRED_ASSET_FAILED` message; optional failure returns its
+  documented fallback and logs exactly once; a 40 FPS sustained window shows
+  a reversible Low recommendation that can be declined.
+- Final verification: full Vitest passes 28 files / 168 tests; TypeScript and
+  Vite production build pass; `git diff --check` passes. Vite retains the
+  existing advisory for the 661.49 kB minified Three.js application chunk.

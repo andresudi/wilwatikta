@@ -48,6 +48,12 @@ import {
   type ListenerPose,
 } from "./audio/AudioDirector";
 import { Vector3 } from "three";
+import { PerformanceMonitor } from "./engine/quality/PerformanceMonitor";
+import {
+  QualityController,
+} from "./engine/quality/QualityController";
+import type { QualityPreset } from "./engine/settings/GameSettings";
+import type { RequiredAssetError } from "./engine/resources/AssetManager";
 
 const coordinateSystem = "right-handed metres: +x east, +y up, -z north" as const;
 const LOOK_SENSITIVITY_SCALE = 0.004;
@@ -56,6 +62,8 @@ export class GameApp implements SimulationRuntime {
   private mode: GameMode = "loading";
   private timeSeconds = 0;
   private readonly renderer: RendererSystem;
+  private readonly performanceMonitor = new PerformanceMonitor(180);
+  private readonly qualityController: QualityController;
   private readonly scenario: ResolvedScenario;
   private readonly wind: WindField;
   private readonly terrain: TerrainField;
@@ -80,6 +88,7 @@ export class GameApp implements SimulationRuntime {
     up: { x: 0, y: 1, z: 0 },
   };
   private readonly mediaQuery: MediaQueryList | undefined;
+  private error: { code: string; message: string } | undefined;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -95,6 +104,11 @@ export class GameApp implements SimulationRuntime {
     );
     this.terrain = new TerrainField(this.scenario.seed);
     this.renderer = new RendererSystem(canvas);
+    this.qualityController = new QualityController(this.settings.quality);
+    this.renderer.applyQuality(
+      this.settings.quality,
+      this.qualityController.apply(this.settings.quality),
+    );
     this.renderer.setFieldOfView(this.settings.fieldOfView);
     this.environment = createSceneEnvironment(
       this.renderer.scene,
@@ -115,6 +129,10 @@ export class GameApp implements SimulationRuntime {
       seed: this.scenario.seed,
     });
     this.crowdEnabled = !this.scenario.developmentCharacterLineup;
+    const initialProfile = this.qualityController.apply(this.settings.quality);
+    this.renderer.applyQuality(this.settings.quality, initialProfile);
+    this.environment.applyQuality(this.settings.quality, initialProfile);
+    this.crowd.applyQuality(this.settings.quality);
     this.mediaQuery = browserWindow.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     );
@@ -150,6 +168,13 @@ export class GameApp implements SimulationRuntime {
       onStart: this.requestStart,
       onSettingsChange: this.applySettings,
       onMuteChange: (muted) => this.audio.setMuted(muted),
+      onQualityRecommendationAccept: (preset) => {
+        this.applySettings({ ...this.settings, quality: preset });
+        this.shell.hideQualityRecommendation();
+      },
+      onQualityRecommendationDecline: () => {
+        this.qualityController.declineRecommendation();
+      },
     });
     this.audio = new AudioDirector({
       document: browserDocument,
@@ -252,6 +277,38 @@ export class GameApp implements SimulationRuntime {
     this.renderer.render();
   }
 
+  recordFrameDuration(
+    durationMs: number,
+    _source: "live" | "manual-measured",
+  ): void {
+    this.performanceMonitor.pushFrame(durationMs);
+    const decision = this.qualityController.observe(
+      this.performanceMonitor.metrics(),
+    );
+    if (!decision.recommendation) {
+      return;
+    }
+    if (!decision.automatic) {
+      this.shell.showQualityRecommendation(decision.recommendation);
+      return;
+    }
+    this.applySettings({
+      ...this.settings,
+      quality: decision.recommendation,
+    });
+    this.shell.hideQualityRecommendation();
+    this.shell.setStatus(
+      `Quality reduced to ${decision.recommendation} after sustained low performance. You can restore it in Settings.`,
+    );
+  }
+
+  failRequiredAsset(error: RequiredAssetError): void {
+    this.mode = "error";
+    this.error = { code: error.code, message: error.message };
+    this.input.setEnabled(false);
+    this.shell.setFatalError(error.code, error.message);
+  }
+
   pause(): void {
     if (this.mode === "ready") {
       this.mode = "paused";
@@ -287,6 +344,8 @@ export class GameApp implements SimulationRuntime {
       this.timeSeconds,
     );
     const stats = this.renderer.stats();
+    const metrics = this.performanceMonitor.metrics();
+    const rendererQuality = this.renderer.qualityState();
     const zone = this.zoneTracker.zoneAt(this.player.position);
     const crowd = this.crowd.debugSnapshot();
 
@@ -327,10 +386,17 @@ export class GameApp implements SimulationRuntime {
       settings: { ...this.settings },
       audio: this.audio.status,
       performance: {
-        fps: 60,
+        fps: metrics.fps,
         drawCalls: stats.drawCalls,
         triangles: stats.triangles,
+        ready: metrics.ready,
+        sampleCount: metrics.sampleCount,
+        averageFrameMs: metrics.averageFrameMs,
+        medianFrameMs: metrics.medianFrameMs,
+        worstSustainedFrameMs: metrics.worstSustainedFrameMs,
+        pixelRatio: rendererQuality.pixelRatio,
       },
+      ...(this.error ? { error: this.error } : {}),
     };
   }
 
@@ -357,10 +423,10 @@ export class GameApp implements SimulationRuntime {
     this.shell.setStatus("Entering the landscape…");
     void this.audio.unlock();
     void requestPointerLockSafely(this.canvas).then((locked) => {
-      if (!locked && this.mode !== "ready") {
-        this.shell.setStatus(
-          "Mouse capture was not granted. Select Resume walk to try again.",
-        );
+      if (!locked) {
+        this.mode = "paused";
+        this.input.setEnabled(false);
+        this.shell.setPointerLockDenied();
       }
     });
   };
@@ -416,7 +482,14 @@ export class GameApp implements SimulationRuntime {
   };
 
   private readonly applySettings = (settings: GameSettings): void => {
+    const previousQuality = this.settings.quality;
     this.settings = this.settingsStore.save(settings);
+    if (this.settings.quality !== previousQuality) {
+      const profile = this.qualityController.apply(this.settings.quality);
+      this.renderer.applyQuality(this.settings.quality, profile);
+      this.environment.applyQuality(this.settings.quality, profile);
+      this.crowd.applyQuality(this.settings.quality);
+    }
     this.renderer.setFieldOfView(this.settings.fieldOfView);
     this.player.setReducedMotion(
       this.settings.reducedMotion || (this.mediaQuery?.matches ?? false),

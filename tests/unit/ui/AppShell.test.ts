@@ -131,4 +131,70 @@ describe("AppShell", () => {
     mute.dispatchEvent(new Event("change", { bubbles: true }));
     expect(onMuteChange).toHaveBeenCalledWith(true);
   });
+
+  it("offers an accessible reversible quality recommendation", () => {
+    const onQualityRecommendationAccept = vi.fn();
+    const onQualityRecommendationDecline = vi.fn();
+    const { host, shell } = createShell({
+      onQualityRecommendationAccept,
+      onQualityRecommendationDecline,
+    });
+    shell.setWalking();
+
+    shell.showQualityRecommendation("medium");
+    const recommendation = host.querySelector(
+      "#quality-recommendation",
+    ) as HTMLElement;
+    expect(recommendation.hidden).toBe(false);
+    expect(recommendation.getAttribute("role")).toBe("status");
+    expect(recommendation.textContent).toContain("Medium");
+
+    (
+      host.querySelector("#quality-recommendation-keep") as HTMLButtonElement
+    ).click();
+    expect(onQualityRecommendationDecline).toHaveBeenCalledOnce();
+    expect(recommendation.hidden).toBe(true);
+
+    shell.showQualityRecommendation("medium");
+    (
+      host.querySelector("#quality-recommendation-apply") as HTMLButtonElement
+    ).click();
+    expect(onQualityRecommendationAccept).toHaveBeenCalledWith("medium");
+    expect(recommendation.hidden).toBe(true);
+  });
+
+  it("keeps an enabled retry control after pointer-lock denial", () => {
+    const onStart = vi.fn();
+    const { host, shell } = createShell({ onStart });
+    shell.setWalking();
+
+    shell.setPointerLockDenied();
+    const overlay = host.querySelector("#start-overlay") as HTMLElement;
+    const start = host.querySelector("#start-button") as HTMLButtonElement;
+    expect(overlay.hidden).toBe(false);
+    expect(start.disabled).toBe(false);
+    expect(start.textContent).toContain("Retry");
+    expect(host.querySelector("#game-status")?.textContent).toContain(
+      "Mouse capture was not granted",
+    );
+
+    start.click();
+    expect(onStart).toHaveBeenCalledOnce();
+  });
+
+  it("mounts an accessible WebGL failure instead of leaving a blank canvas", () => {
+    const { host, shell } = createShell();
+
+    shell.setFatalError(
+      "WEBGL_UNAVAILABLE",
+      "WebGL is unavailable. Enable hardware acceleration or use a supported browser.",
+    );
+
+    const alert = host.querySelector('[role="alert"]') as HTMLElement;
+    expect(alert.textContent).toContain("WebGL is unavailable");
+    expect(alert.dataset.errorCode).toBe("WEBGL_UNAVAILABLE");
+    expect((host.querySelector("#start-button") as HTMLButtonElement).hidden).toBe(
+      true,
+    );
+  });
 });

@@ -1,6 +1,10 @@
 export interface StepTarget {
   update(dtSeconds: number): void;
   render(alpha: number): void;
+  recordFrameDuration?(
+    durationMs: number,
+    source: "live" | "manual-measured",
+  ): void;
 }
 
 export class FixedStepLoop {
@@ -41,6 +45,7 @@ export class FixedStepLoop {
 
   advance(ms: number): void {
     this.enableManualMode();
+    const startedAt = performance.now();
     const steps = Math.max(0, Math.round(ms / (this.fixedDt * 1_000)));
 
     for (let step = 0; step < steps; step += 1) {
@@ -48,6 +53,10 @@ export class FixedStepLoop {
     }
 
     this.target.render(0);
+    this.target.recordFrameDuration?.(
+      performance.now() - startedAt,
+      "manual-measured",
+    );
   }
 
   private readonly onAnimationFrame = (nowMs: number): void => {
@@ -55,9 +64,10 @@ export class FixedStepLoop {
       return;
     }
 
-    const elapsedSeconds = Math.min((nowMs - this.previousMs) / 1_000, 0.25);
+    const elapsedMs = Math.max(0, nowMs - this.previousMs);
+    const elapsedSeconds = Math.min(elapsedMs / 1_000, 0.25);
     this.previousMs = nowMs;
-    this.accumulator += Math.max(0, elapsedSeconds);
+    this.accumulator += elapsedSeconds;
 
     while (this.accumulator >= this.fixedDt) {
       this.target.update(this.fixedDt);
@@ -65,6 +75,7 @@ export class FixedStepLoop {
     }
 
     this.target.render(this.accumulator / this.fixedDt);
+    this.target.recordFrameDuration?.(elapsedMs, "live");
     this.animationFrameId = requestAnimationFrame(this.onAnimationFrame);
   };
 }

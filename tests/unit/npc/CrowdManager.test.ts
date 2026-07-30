@@ -1,4 +1,11 @@
-import { Group, Scene, Sprite } from "three";
+import {
+  Group,
+  InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  Scene,
+  Sprite,
+} from "three";
 import { describe, expect, it } from "vitest";
 import {
   CrowdManager,
@@ -143,6 +150,11 @@ describe("CrowdManager", () => {
       mid: 1 / 20,
       far: 1 / 6,
     });
+    expect(resolveNpcLod(12, { near: 12, mid: 30 })).toBe("near");
+    expect(resolveNpcLod(12.001, { near: 12, mid: 30 })).toBe("mid");
+    expect(resolveNpcLod(30.001, { near: 12, mid: 30 })).toBe("far");
+    expect(resolveNpcLod(24, { near: 24, mid: 60 })).toBe("near");
+    expect(resolveNpcLod(60, { near: 24, mid: 60 })).toBe("mid");
   });
 
   it("keeps far LOD characters volumetric and preserves readable porter loads", () => {
@@ -184,7 +196,72 @@ describe("CrowdManager", () => {
     expect(manager.root.getObjectByName("dialogue-ui")).toBeUndefined();
     manager.dispose();
   });
+
+  it("uses a bounded instanced articulated render path on Medium without changing routines", () => {
+    const manager = createManager(1365);
+    manager.applyQuality("medium");
+    manager.update(1 / 60, { x: 102, y: 0, z: -235 });
+    const before = manager.snapshotVisible();
+    const batch = manager.root.getObjectByName(
+      "quality-crowd-batch",
+    ) as Group;
+    const visibleBatches: InstancedMesh[] = [];
+    let sprites = 0;
+    let visibleIndividualMeshes = 0;
+    manager.root.traverse((object) => {
+      if ((object as Sprite).isSprite) sprites += 1;
+      if (
+        object instanceof InstancedMesh &&
+        object.visible &&
+        object.parent === batch
+      ) {
+        visibleBatches.push(object);
+      } else if (object instanceof Mesh && isEffectivelyVisible(object)) {
+        visibleIndividualMeshes += 1;
+      }
+    });
+
+    expect(before).toHaveLength(16);
+    expect(manager.debugSnapshot().duplicateReservations).toBe(0);
+    expect(manager.debugSnapshot().activePairCount).toBeGreaterThanOrEqual(1);
+    expect(batch).toBeDefined();
+    expect(visibleBatches.length).toBeLessThanOrEqual(10);
+    expect(
+      visibleBatches.find((mesh) => mesh.name === "batched-heads")?.count,
+    ).toBe(16);
+    expect(
+      visibleBatches.find((mesh) => mesh.name === "batched-arms")?.count,
+    ).toBe(32);
+    expect(sprites).toBe(0);
+    expect(visibleIndividualMeshes).toBe(0);
+
+    const headBatch = visibleBatches.find(
+      (mesh) => mesh.name === "batched-heads",
+    );
+    expect(headBatch?.geometry.getAttribute("color")).toBeUndefined();
+    expect((headBatch?.material as MeshStandardMaterial).vertexColors).toBe(
+      false,
+    );
+
+    manager.applyQuality("high");
+    manager.update(1 / 60, { x: 102, y: 0, z: -235 });
+    expect(manager.snapshotVisible()).toHaveLength(16);
+    expect(
+      manager.root.getObjectByName("near-articulated-character")?.visible,
+    ).toBe(true);
+    expect(batch.visible).toBe(false);
+    manager.dispose();
+  });
 });
+
+function isEffectivelyVisible(object: Mesh): boolean {
+  let current: typeof object.parent = object;
+  while (current) {
+    if (!current.visible) return false;
+    current = current.parent;
+  }
+  return true;
+}
 
 function createManager(seed: number): CrowdManager {
   const terrain = new TerrainField(seed);

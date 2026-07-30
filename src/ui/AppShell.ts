@@ -1,15 +1,18 @@
 import {
   parseSettings,
   type GameSettings,
+  type QualityPreset,
 } from "../engine/settings/GameSettings";
 
 export interface AppShellCallbacks {
   onStart?: () => void;
   onSettingsChange?: (settings: GameSettings) => void;
   onMuteChange?: (muted: boolean) => void;
+  onQualityRecommendationAccept?: (preset: QualityPreset) => void;
+  onQualityRecommendationDecline?: () => void;
 }
 
-type ShellMode = "loading" | "start" | "walking" | "paused";
+type ShellMode = "loading" | "start" | "walking" | "paused" | "error";
 
 export class AppShell {
   private readonly root: HTMLElement;
@@ -19,8 +22,13 @@ export class AppShell {
   private readonly status: HTMLElement;
   private readonly reticle: HTMLElement;
   private readonly controls: HTMLFormElement;
+  private readonly recommendation: HTMLElement;
+  private readonly recommendationMessage: HTMLElement;
+  private readonly recommendationApply: HTMLButtonElement;
+  private readonly recommendationKeep: HTMLButtonElement;
   private settings: GameSettings;
   private mode: ShellMode = "loading";
+  private recommendedPreset: QualityPreset | null = null;
 
   constructor(
     host: HTMLElement,
@@ -47,11 +55,37 @@ export class AppShell {
       "#settings-form",
       HTMLFormElement,
     );
+    this.recommendation = requiredElement(
+      this.root,
+      "#quality-recommendation",
+    );
+    this.recommendationMessage = requiredElement(
+      this.root,
+      "#quality-recommendation-message",
+    );
+    this.recommendationApply = requiredElement(
+      this.root,
+      "#quality-recommendation-apply",
+      HTMLButtonElement,
+    );
+    this.recommendationKeep = requiredElement(
+      this.root,
+      "#quality-recommendation-keep",
+      HTMLButtonElement,
+    );
 
     this.startButton.addEventListener("click", this.activate);
     this.startButton.addEventListener("keydown", this.activateFromKeyboard);
     this.controls.addEventListener("input", this.onSettingInput);
     this.controls.addEventListener("change", this.onSettingInput);
+    this.recommendationApply.addEventListener(
+      "click",
+      this.acceptQualityRecommendation,
+    );
+    this.recommendationKeep.addEventListener(
+      "click",
+      this.declineQualityRecommendation,
+    );
     this.updateReticle();
   }
 
@@ -87,6 +121,48 @@ export class AppShell {
     this.status.textContent = message;
   }
 
+  showQualityRecommendation(preset: QualityPreset): void {
+    this.recommendedPreset = preset;
+    const label = preset[0]!.toUpperCase() + preset.slice(1);
+    this.recommendationMessage.textContent =
+      `Performance has stayed below the target. ${label} quality is recommended.`;
+    this.recommendation.hidden = false;
+  }
+
+  hideQualityRecommendation(): void {
+    this.recommendedPreset = null;
+    this.recommendation.hidden = true;
+  }
+
+  setPointerLockDenied(): void {
+    this.mode = "paused";
+    this.overlay.hidden = false;
+    this.title.textContent = "Mouse capture needed";
+    this.title.classList.add("pause-title");
+    this.startButton.hidden = false;
+    this.startButton.disabled = false;
+    this.startButton.textContent = "Retry mouse capture";
+    this.setStatus(
+      "Mouse capture was not granted. Select Retry mouse capture to try again.",
+    );
+    this.startButton.focus();
+  }
+
+  setFatalError(code: string, message: string): void {
+    this.mode = "error";
+    this.overlay.hidden = false;
+    this.title.textContent = "Unable to start";
+    this.title.classList.add("pause-title");
+    this.startButton.hidden = true;
+    this.startButton.disabled = true;
+    this.status.dataset.errorCode = code;
+    this.status.setAttribute("role", "alert");
+    this.status.setAttribute("aria-live", "assertive");
+    this.setStatus(message);
+    this.hideQualityRecommendation();
+    this.updateReticle();
+  }
+
   setSettings(settings: GameSettings): void {
     this.settings = parseSettings(settings);
     setControlValue(this.root, "#quality-setting", this.settings.quality);
@@ -116,6 +192,14 @@ export class AppShell {
     this.startButton.removeEventListener("keydown", this.activateFromKeyboard);
     this.controls.removeEventListener("input", this.onSettingInput);
     this.controls.removeEventListener("change", this.onSettingInput);
+    this.recommendationApply.removeEventListener(
+      "click",
+      this.acceptQualityRecommendation,
+    );
+    this.recommendationKeep.removeEventListener(
+      "click",
+      this.declineQualityRecommendation,
+    );
     this.root.remove();
   }
 
@@ -131,6 +215,19 @@ export class AppShell {
     }
     event.preventDefault();
     this.activate();
+  };
+
+  private readonly acceptQualityRecommendation = (): void => {
+    const preset = this.recommendedPreset;
+    this.hideQualityRecommendation();
+    if (preset) {
+      this.callbacks.onQualityRecommendationAccept?.(preset);
+    }
+  };
+
+  private readonly declineQualityRecommendation = (): void => {
+    this.hideQualityRecommendation();
+    this.callbacks.onQualityRecommendationDecline?.();
   };
 
   private readonly onSettingInput = (event: Event): void => {
@@ -236,6 +333,19 @@ function shellMarkup(settings: GameSettings): string {
       </section>
     </div>
     <div class="game-reticle" aria-hidden="true" hidden></div>
+    <section
+      id="quality-recommendation"
+      class="quality-recommendation"
+      role="status"
+      aria-live="polite"
+      hidden
+    >
+      <p id="quality-recommendation-message"></p>
+      <div class="quality-recommendation-actions">
+        <button id="quality-recommendation-apply" type="button">Apply recommendation</button>
+        <button id="quality-recommendation-keep" type="button">Keep current quality</button>
+      </div>
+    </section>
   `;
 }
 

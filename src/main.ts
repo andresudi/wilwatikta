@@ -1,6 +1,11 @@
 import { GameApp } from "./GameApp";
 import { FixedStepLoop } from "./engine/simulation/FixedStepLoop";
 import { installHarnessBridge } from "./harness/HarnessBridge";
+import {
+  WebGLUnavailableError,
+} from "./engine/render/RendererSystem";
+import { FailureRuntime } from "./engine/simulation/FailureRuntime";
+import { RequiredAssetError } from "./engine/resources/AssetManager";
 import "./style.css";
 
 const app = document.querySelector("#app");
@@ -15,7 +20,22 @@ canvas.setAttribute("aria-label", "Wilwatikta game view");
 canvas.tabIndex = 0;
 app.append(canvas);
 
-const game = new GameApp(canvas);
+let game: GameApp | FailureRuntime;
+try {
+  game = new GameApp(canvas);
+} catch (error) {
+  if (
+    error instanceof WebGLUnavailableError ||
+    error instanceof RequiredAssetError
+  ) {
+    game = new FailureRuntime(app, {
+      code: error.code,
+      message: error.message,
+    });
+  } else {
+    throw error;
+  }
+}
 const loop = new FixedStepLoop(game);
 const disposeHarnessBridge = installHarnessBridge(window, game, loop);
 

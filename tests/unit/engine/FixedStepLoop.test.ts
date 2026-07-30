@@ -38,4 +38,47 @@ describe("FixedStepLoop", () => {
     expect(update).toHaveBeenCalledTimes(6);
     expect(requestAnimationFrame).toHaveBeenCalledOnce();
   });
+
+  it("records real live rAF durations and never substitutes the fixed simulation step", () => {
+    let scheduledFrame: FrameRequestCallback | undefined;
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      vi.fn((callback: FrameRequestCallback) => {
+        scheduledFrame = callback;
+        return 7;
+      }),
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.stubGlobal("performance", { now: () => 100 });
+    const recordFrameDuration = vi.fn();
+    const loop = new FixedStepLoop({
+      update: vi.fn(),
+      render: vi.fn(),
+      recordFrameDuration,
+    });
+
+    loop.start();
+    scheduledFrame?.(125);
+
+    expect(recordFrameDuration).toHaveBeenCalledOnce();
+    expect(recordFrameDuration).toHaveBeenCalledWith(25, "live");
+  });
+
+  it("records manual metrics only from an explicitly measured harness frame", () => {
+    const times = [100, 112];
+    vi.stubGlobal("performance", {
+      now: () => times.shift() ?? 112,
+    });
+    const recordFrameDuration = vi.fn();
+    const loop = new FixedStepLoop({
+      update: vi.fn(),
+      render: vi.fn(),
+      recordFrameDuration,
+    });
+
+    loop.advance(100);
+
+    expect(recordFrameDuration).toHaveBeenCalledOnce();
+    expect(recordFrameDuration).toHaveBeenCalledWith(12, "manual-measured");
+  });
 });

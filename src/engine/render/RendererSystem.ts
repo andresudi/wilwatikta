@@ -7,12 +7,28 @@ import {
   PCFShadowMap,
 } from "three";
 import { PainterlyPipeline } from "./PainterlyPipeline";
-
-const MAX_PIXEL_RATIO = 1.5;
+import {
+  QUALITY_PRESETS,
+  capDevicePixelRatio,
+  type QualityProfile,
+} from "../quality/QualityController";
+import type { QualityPreset } from "../settings/GameSettings";
 
 export interface RendererStats {
   drawCalls: number;
   triangles: number;
+}
+
+export class WebGLUnavailableError extends Error {
+  readonly code = "WEBGL_UNAVAILABLE" as const;
+
+  constructor(options?: ErrorOptions) {
+    super(
+      "WebGL is unavailable. Enable hardware acceleration or use a supported browser.",
+      options,
+    );
+    this.name = "WebGLUnavailableError";
+  }
 }
 
 export class RendererSystem {
@@ -22,16 +38,27 @@ export class RendererSystem {
 
   private readonly renderer: WebGLRenderer;
   private readonly pipeline: PainterlyPipeline;
+  private profile: QualityProfile = QUALITY_PRESETS.medium;
+  private quality: QualityPreset = "medium";
+  private lastWidth = 1;
+  private lastHeight = 1;
+  private lastDevicePixelRatio = 1;
+  private effectivePixelRatio = 1;
+  private particleDensity: number = QUALITY_PRESETS.medium.particles;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.renderer = new WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: false,
-      powerPreference: "high-performance",
-      stencil: false,
-    });
+    try {
+      this.renderer = new WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+        stencil: false,
+      });
+    } catch (cause) {
+      throw new WebGLUnavailableError({ cause });
+    }
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
@@ -55,13 +82,26 @@ export class RendererSystem {
     this.camera.updateProjectionMatrix();
   }
 
+  applyQuality(preset: QualityPreset, profile: QualityProfile): void {
+    this.quality = preset;
+    this.profile = profile;
+    this.particleDensity = profile.particles;
+    this.pipeline.applyQuality(preset);
+    this.resize(
+      this.lastWidth,
+      this.lastHeight,
+      this.lastDevicePixelRatio,
+    );
+  }
+
   resize(width: number, height: number, pixelRatio: number): void {
     const safeWidth = Math.max(1, Math.round(width));
     const safeHeight = Math.max(1, Math.round(height));
-    const cappedRatio = Math.min(
-      MAX_PIXEL_RATIO,
-      Math.max(0.75, Number.isFinite(pixelRatio) ? pixelRatio : 1),
-    );
+    const cappedRatio = capDevicePixelRatio(pixelRatio, this.profile);
+    this.lastWidth = safeWidth;
+    this.lastHeight = safeHeight;
+    this.lastDevicePixelRatio = pixelRatio;
+    this.effectivePixelRatio = cappedRatio;
     this.camera.aspect = safeWidth / safeHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(cappedRatio);
@@ -73,6 +113,18 @@ export class RendererSystem {
     return {
       drawCalls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
+    };
+  }
+
+  qualityState(): {
+    preset: QualityPreset;
+    pixelRatio: number;
+    particles: number;
+  } {
+    return {
+      preset: this.quality,
+      pixelRatio: this.effectivePixelRatio,
+      particles: this.particleDensity,
     };
   }
 

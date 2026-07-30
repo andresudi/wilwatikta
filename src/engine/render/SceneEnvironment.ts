@@ -27,10 +27,27 @@ import {
 } from "../../world/terrain/AuthoredRoute";
 import { VegetationField } from "../../world/vegetation/VegetationField";
 import type { WindField } from "../../world/wind/WindField";
+import type {
+  QualityProfile,
+} from "../quality/QualityController";
+import type { QualityPreset } from "../settings/GameSettings";
 
 export interface SceneEnvironment {
   update(timeSeconds: number): void;
+  applyQuality(preset: QualityPreset, profile: QualityProfile): void;
 }
+
+const VEGETATION_DRAW_DISTANCE: Record<QualityPreset, number> = {
+  low: 110,
+  medium: 170,
+  high: 260,
+};
+
+const SHADOW_DISTANCE: Record<QualityPreset, number> = {
+  low: 130,
+  medium: 210,
+  high: 320,
+};
 
 export function createSceneEnvironment(
   scene: Scene,
@@ -68,6 +85,7 @@ export function createSceneEnvironment(
 
   const vegetation = new VegetationField(terrain, wind, 1365);
   scene.add(vegetation);
+  let vegetationDrawDistance = VEGETATION_DRAW_DISTANCE.medium;
 
   camera.position.set(0, terrain.heightAt(0, 68) + 3.1, 68);
   camera.lookAt(0, 2.4, -118);
@@ -75,6 +93,17 @@ export function createSceneEnvironment(
   return {
     update(timeSeconds: number): void {
       vegetation.update(timeSeconds);
+      vegetation.updateVisibility(camera, vegetationDrawDistance);
+    },
+    applyQuality(preset, profile): void {
+      vegetation.setDensity(profile.grassDensity);
+      vegetationDrawDistance = VEGETATION_DRAW_DISTANCE[preset];
+      sun.shadow.mapSize.set(profile.shadowMap, profile.shadowMap);
+      sun.shadow.camera.far = SHADOW_DISTANCE[preset];
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      vegetation.updateVisibility(camera, vegetationDrawDistance);
     },
   };
 }

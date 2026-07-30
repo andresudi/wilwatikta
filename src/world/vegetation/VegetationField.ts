@@ -4,11 +4,13 @@ import {
   Color,
   DoubleSide,
   DynamicDrawUsage,
+  Frustum,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
   Object3D,
+  PerspectiveCamera,
 } from "three";
 import type { TerrainField } from "../terrain/TerrainField";
 import { isVegetationPositionAllowed } from "../terrain/AuthoredRoute";
@@ -24,6 +26,9 @@ const FIELD_Z_MAX = 96;
 export class VegetationField extends Object3D {
   private readonly timeUniform = { value: 0 };
   private readonly windUniform = { value: 0.5 };
+  private readonly chunks: InstancedMesh[] = [];
+  private readonly projectionView = new Matrix4();
+  private readonly cameraFrustum = new Frustum();
 
   constructor(
     terrain: TerrainField,
@@ -47,6 +52,7 @@ export class VegetationField extends Object3D {
           z,
         );
         this.add(mesh);
+        this.chunks.push(mesh);
         chunkIndex += 1;
       }
     }
@@ -55,6 +61,43 @@ export class VegetationField extends Object3D {
   update(timeSeconds: number): void {
     this.timeUniform.value = timeSeconds;
     this.windUniform.value = this.wind.sample(0, 0, timeSeconds).strength;
+  }
+
+  setDensity(density: number): void {
+    const safeDensity = Number.isFinite(density)
+      ? Math.min(1, Math.max(0, density))
+      : 1;
+    for (const chunk of this.chunks) {
+      const fullCount = chunk.userData.fullInstanceCount as number;
+      chunk.count = Math.floor(fullCount * safeDensity);
+    }
+  }
+
+  updateVisibility(
+    camera: PerspectiveCamera,
+    drawDistanceMeters: number,
+  ): void {
+    const safeDistance =
+      Number.isFinite(drawDistanceMeters) && drawDistanceMeters > 0
+        ? drawDistanceMeters
+        : 0;
+    camera.updateMatrixWorld(true);
+    this.updateWorldMatrix(true, true);
+    this.projectionView.multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    );
+    this.cameraFrustum.setFromProjectionMatrix(this.projectionView);
+    const maximumDistance = safeDistance + CHUNK_SIZE * Math.SQRT1_2;
+    const maximumDistanceSquared = maximumDistance * maximumDistance;
+
+    for (const chunk of this.chunks) {
+      const dx = chunk.position.x - camera.position.x;
+      const dz = chunk.position.z - camera.position.z;
+      const inDistance = dx * dx + dz * dz <= maximumDistanceSquared;
+      chunk.visible =
+        inDistance && this.cameraFrustum.intersectsObject(chunk);
+    }
   }
 
   private createChunk(
@@ -115,6 +158,7 @@ export class VegetationField extends Object3D {
     }
 
     mesh.count = index;
+    mesh.userData.fullInstanceCount = index;
     chunkGeometry.setAttribute(
       "iPhase",
       new InstancedBufferAttribute(phases, 1),

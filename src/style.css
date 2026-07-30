@@ -211,6 +211,43 @@ output {
   display: none;
 }
 
+.quality-recommendation {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  width: min(28rem, calc(100% - 2rem));
+  padding: 1rem;
+  color: #f8f1dd;
+  background: rgb(23 35 29 / 94%);
+  border: 1px solid rgb(227 189 119 / 70%);
+  border-radius: 0.8rem;
+  box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 30%);
+  font-family: system-ui, sans-serif;
+  pointer-events: auto;
+  z-index: 3;
+}
+
+.quality-recommendation[hidden] {
+  display: none;
+}
+
+.quality-recommendation p {
+  margin: 0 0 0.75rem;
+  line-height: 1.4;
+}
+
+.quality-recommendation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.quality-recommendation-actions button:last-child {
+  color: #f8f1dd;
+  background: transparent;
+  border: 1px solid rgb(248 241 221 / 55%);
+}
+
 @media (max-width: 42rem) {
   .game-overlay {
     padding: 1rem;
