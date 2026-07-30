@@ -82,16 +82,29 @@ describe("resolveScenario", () => {
     expect(result.usedFallback).toBe(true);
   });
 
-  it.each(["1.5", "Infinity", "9007199254740992", "-1"])(
-    "falls non-integer or unsafe seed %s back to 1365",
+  it.each(["", "1.5", "Infinity", "9007199254740992", "-1"])(
+    "falls an explicitly invalid seed %s back to the complete default scenario",
     (seed) => {
       const result = resolveScenario(
         `https://example.test/?scenario=gate&seed=${seed}&harness=1`,
       );
 
-      expect(result.id).toBe("gate");
+      expect(result.id).toBe("paddies");
       expect(result.seed).toBe(1365);
       expect(result.harness).toBe(true);
+      expect(result.usedFallback).toBe(true);
+    },
+  );
+
+  it.each(["", "castle"])(
+    "falls an explicitly invalid scenario %s and valid seed back atomically",
+    (scenario) => {
+      const result = resolveScenario(
+        `https://example.test/?scenario=${scenario}&seed=2026`,
+      );
+
+      expect(result.id).toBe("paddies");
+      expect(result.seed).toBe(1365);
       expect(result.usedFallback).toBe(true);
     },
   );

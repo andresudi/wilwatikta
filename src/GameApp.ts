@@ -88,6 +88,7 @@ export class GameApp implements SimulationRuntime {
     up: { x: 0, y: 1, z: 0 },
   };
   private readonly mediaQuery: MediaQueryList | undefined;
+  private harnessStarted = false;
   private error: { code: string; message: string } | undefined;
 
   constructor(
@@ -96,8 +97,11 @@ export class GameApp implements SimulationRuntime {
     private readonly browserDocument: Document = document,
   ) {
     this.settingsStore = new SettingsStore(resolveStorage(browserWindow));
-    this.settings = this.settingsStore.load();
+    const persistedSettings = this.settingsStore.load();
     this.scenario = resolveScenario(browserWindow.location.href);
+    this.settings = this.scenario.harness
+      ? { ...persistedSettings, quality: this.scenario.quality }
+      : persistedSettings;
     this.wind = new WindField(
       this.scenario.seed,
       this.scenario.windStrength,
@@ -130,6 +134,10 @@ export class GameApp implements SimulationRuntime {
       anchors: this.world.anchors,
       navGraph: new NavGraph(WORLD_NAV_NODES, WORLD_NAV_EDGES),
       seed: this.scenario.seed,
+      populationOverride: {
+        zone: this.scenario.spawn.zone,
+        count: this.scenario.crowdCount,
+      },
     });
     this.crowdEnabled = !this.scenario.developmentCharacterLineup;
     const initialProfile = this.qualityController.apply(
@@ -224,17 +232,17 @@ export class GameApp implements SimulationRuntime {
     this.mode = "ready";
     this.environment.update(this.timeSeconds);
     this.syncCamera();
-    this.render(0);
-    this.shell.setReady();
-    if (this.scenario.harness) {
-      this.input.setEnabled(true);
-      this.shell.setWalking();
+    if (!this.scenario.harness) {
+      this.render(0);
     }
+    this.shell.setReady();
   }
 
   resize(width: number, height: number, pixelRatio: number): void {
     this.renderer.resize(width, height, pixelRatio);
-    this.render(0);
+    if (!this.scenario.harness || this.harnessStarted) {
+      this.render(0);
+    }
   }
 
   update(dtSeconds: number): void {
@@ -428,13 +436,14 @@ export class GameApp implements SimulationRuntime {
       return;
     }
     this.shell.setStatus("Entering the landscape…");
-    void this.audio.unlock();
     if (this.scenario.harness) {
+      this.harnessStarted = true;
       this.mode = "ready";
       this.input.setEnabled(true);
       this.shell.setWalking();
       return;
     }
+    void this.audio.unlock();
     void requestPointerLockSafely(this.canvas).then((locked) => {
       if (!locked) {
         this.mode = "paused";

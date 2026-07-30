@@ -20,12 +20,14 @@ development URLs.
    npm run dev -- --host 127.0.0.1
    ```
 
-2. In another terminal, run the installed client from the repository root.
-   Use `--click-selector "#start-button"` and pass exactly one checked-in
-   action JSON:
+2. In another terminal, run the repository wrapper from the repository root.
+   It executes the installed skill client unchanged while resolving this
+   repository's Playwright installation. Use
+   `--click-selector "#start-button"` and pass exactly one checked-in action
+   JSON:
 
    ```bash
-   node ~/.codex/skills/develop-web-game/scripts/web_game_playwright_client.js \
+   node scripts/run-web-game-client.mjs \
      --url 'http://127.0.0.1:5173/?scenario=market-peak&seed=1365&harness=1' \
      --actions-file tests/harness/actions/market-walk.json \
      --click-selector '#start-button' \

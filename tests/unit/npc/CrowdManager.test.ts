@@ -82,6 +82,35 @@ describe("CrowdManager", () => {
     manager.dispose();
   });
 
+  it("applies an authored scenario population override only to its matching zone", () => {
+    const manager = createManager(1365, {
+      zone: "market",
+      count: 12,
+    });
+
+    manager.update(1 / 60, ZONE_POINTS.market);
+    expect(manager.snapshotVisible()).toHaveLength(12);
+    expect(manager.debugSnapshot().duplicateReservations).toBe(0);
+    expect(
+      new Set(manager.snapshotVisible().map((npc) => npc.role)),
+    ).toEqual(
+      new Set([
+        "vendor",
+        "buyer",
+        "porter",
+        "farmer",
+        "resident",
+        "craft-worker",
+        "guard",
+        "traveler",
+      ]),
+    );
+
+    manager.update(1 / 60, ZONE_POINTS.village);
+    expect(manager.snapshotVisible()).toHaveLength(5);
+    manager.dispose();
+  });
+
   it("honors authored anchor facing for stationary market actors", () => {
     const manager = createManager(1365);
     for (let frame = 0; frame < 180; frame += 1) {
@@ -263,7 +292,10 @@ function isEffectivelyVisible(object: Mesh): boolean {
   return true;
 }
 
-function createManager(seed: number): CrowdManager {
+function createManager(
+  seed: number,
+  populationOverride?: { zone: ZoneId; count: number },
+): CrowdManager {
   const terrain = new TerrainField(seed);
   const world = buildWilwatiktaWorld(terrain, seed);
   return new CrowdManager({
@@ -272,5 +304,6 @@ function createManager(seed: number): CrowdManager {
     anchors: world.anchors,
     navGraph: new NavGraph(WORLD_NAV_NODES, WORLD_NAV_EDGES),
     seed,
+    populationOverride,
   });
 }

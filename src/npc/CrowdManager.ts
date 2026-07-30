@@ -77,6 +77,10 @@ export interface CrowdManagerOptions {
   anchors: readonly ActivityAnchorDefinition[];
   navGraph: NavGraph;
   seed: number;
+  populationOverride?: {
+    zone: ZoneId;
+    count: number;
+  };
 }
 
 interface CrowdNpc {
@@ -313,7 +317,10 @@ export class CrowdManager {
       ...createRuntimeAnchors(zone, stagingCenter, this.terrain),
     ]);
 
-    const count = POPULATION_TARGETS[zone];
+    const count = populationCountForZone(
+      zone,
+      this.options.populationOverride,
+    );
     const roles = rolesForZone(zone, count);
     for (let index = 0; index < count; index += 1) {
       this.npcs.push(
@@ -606,6 +613,20 @@ export class CrowdManager {
       second.brain.finishPairedActivity(second.position);
     }
   }
+}
+
+function populationCountForZone(
+  zone: ZoneId,
+  override: CrowdManagerOptions["populationOverride"],
+): number {
+  if (
+    override?.zone !== zone ||
+    !Number.isSafeInteger(override.count)
+  ) {
+    return POPULATION_TARGETS[zone];
+  }
+  const [minimum, maximum] = POPULATION_RANGES[zone];
+  return Math.min(maximum, Math.max(minimum, override.count));
 }
 
 const QUALITY_BATCH_CAPACITY = 20;

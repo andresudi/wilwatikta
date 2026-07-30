@@ -109,19 +109,25 @@ export function resolveScenario(
           seed: String(directSeed),
         });
   const requestedScenario = params.get("scenario");
-  const id = isScenarioId(requestedScenario)
-    ? requestedScenario
-    : DEFAULT_SCENARIO;
-  const definition = SCENARIOS[id];
   const requestedSeed = params.get("seed");
-  const hasRequestedSeed =
-    requestedSeed !== null && requestedSeed.trim() !== "";
-  const parsedSeed = hasRequestedSeed ? Number(requestedSeed) : DEFAULT_SEED;
-  const seedIsValid = Number.isSafeInteger(parsedSeed) && parsedSeed >= 0;
-  const seed = seedIsValid ? parsedSeed : DEFAULT_SEED;
+  const parsedSeed =
+    requestedSeed === null ? DEFAULT_SEED : Number(requestedSeed);
+  const scenarioIsValid =
+    requestedScenario === null || isScenarioId(requestedScenario);
+  const seedIsValid =
+    requestedSeed === null ||
+    (requestedSeed.trim() !== "" &&
+      Number.isSafeInteger(parsedSeed) &&
+      parsedSeed >= 0);
   const usedFallback =
-    (requestedScenario !== null && !isScenarioId(requestedScenario)) ||
-    (hasRequestedSeed && !seedIsValid);
+    !scenarioIsValid || !seedIsValid;
+  const id = usedFallback
+    ? DEFAULT_SCENARIO
+    : isScenarioId(requestedScenario)
+      ? requestedScenario
+      : DEFAULT_SCENARIO;
+  const seed = usedFallback ? DEFAULT_SEED : parsedSeed;
+  const definition = SCENARIOS[id];
   const variation = (seededUnit(seed ^ hashScenario(id)) - 0.5) * 0.16;
   const harness = developmentBuild && params.get("harness") === "1";
   const developmentCharacterLineup =

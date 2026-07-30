@@ -100,6 +100,57 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
   uses only supported buttons; `git diff --check` passes. Vite retains the
   existing advisory for the 662.61 kB minified application chunk.
 
+## Task 10 review fix: atomic boot overrides and actionable exact-client loop
+
+- The prior Task 10 browser matrix and its accepted click warning are
+  superseded by this review-fix matrix. The required
+  `#start-button` click now succeeds cleanly; no warning is accepted.
+- Atomic fallback RED covered an invalid scenario with a valid seed and
+  empty, fractional, negative, infinite, and unsafe explicit seeds. All
+  retained one half of the requested pair. GREEN now selects both `paddies`
+  and `1365` whenever either explicit value is invalid. `seed=01365` remains
+  valid and does not report fallback.
+- Real GameApp integration RED proved scenario quality/crowd were metadata
+  only. A development harness boot now applies scenario quality in memory
+  without overwriting persisted settings, and passes the matching-zone count
+  into the live `CrowdManager`. Ordinary boots retain persisted quality.
+  Crowd coverage proves a 12-person market override retains all eight roles
+  and zero duplicate reservations, then leaves the next zone at its authored
+  population.
+- The start boundary remains visible and enabled after harness initialize.
+  Its required click enters pointer-lock-free walking without initializing
+  Web Audio. Ordinary start retains gesture-time audio and pointer lock.
+- Systematic browser diagnosis sampled the start control across 180 animation
+  frames: its rectangle was unchanged and there were no CSS animations.
+  SwiftShader startup work, not layout movement or a continuous live loop,
+  consumed the client's fixed five-second actionability budget. The installed
+  client predefines `advanceTime`, so HarnessBridge already puts the loop in
+  manual mode before `loop.start()`. The focused harness-only correction
+  configures the viewport but leaves renderer draws idle before start; the
+  first existing deterministic advance renders the scene. Ordinary and
+  production startup rendering are unchanged.
+- `scripts/run-web-game-client.mjs` is the repository-owned reproducible
+  entry point. It executes the installed skill client unchanged through an
+  ephemeral preserved-main symlink under local `node_modules/.cache`, so bare
+  `playwright` resolves from this repository. A subprocess behavior test
+  proves local Playwright resolution and exact argument forwarding.
+- Fresh final artifacts are under
+  `output/web-game/task-10/review-fix-final/`. Every serialized exact-client
+  command exited zero with empty output; no `errors-*.json` exists. All eight
+  1280×720 originals were opened and show gameplay without an overlay.
+  Market/gate/petirtaan/village/full-loop report the expected scenario, zone,
+  landmark, Medium quality, crowd, and zero duplicate reservations.
+- Paddies ran three required iterations and accumulated exactly from
+  `(0,0,68)` through `(0.1,0,67.176111)`,
+  `(0.2,0,66.328333)`, and `(0.3,0,65.480556)`. Each state is ready,
+  in paddies, seed 1365, fallback false, Medium, with two NPCs and the rice
+  paddies landmark. The final PNG SHA-256 is
+  `e6380502c238442602bf78363f20c7e7c6fc29a1b82b7dd393af1a98e99a0079`.
+- Final review-fix verification passes 30 files / 196 tests, TypeScript, Vite
+  production build, every checked-in action JSON parse, the zero-browser-error
+  assertion, and `git diff --check`. Vite retains the existing chunk-size
+  advisory for the 663.08 kB minified application chunk.
+
 ## Task 7: purposeful NPC crowd RED
 
 - Authored the Task 7 contract tests before production changes: exclusive reservation/release and atomic pair rollback; all eight deterministic role schedules; stable duration/anchor ordering; brain waypoint, alignment, action, busy-anchor fallback/wait, interruption, and schedule-change transitions; head-on, crossing, stationary-player, porter-clearance, and emergency avoidance; exact per-zone population ranges; market role/action density; repeated snapshot stability; exact 18 m/45 m LOD boundaries and rates; volumetric far porter loads; and near-player yielding.
