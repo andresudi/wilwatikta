@@ -4,6 +4,7 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
+  DoubleSide,
   Group,
   IcosahedronGeometry,
   InstancedBufferAttribute,
@@ -56,16 +57,29 @@ const branchMaterial = new MeshStandardMaterial({
   flatShading: true,
 });
 const packedEarthMaterial = new MeshStandardMaterial({
-  color: "#746d53",
-  roughness: 1,
+  color: "#8b7049",
+  emissive: "#4b3923",
+  emissiveIntensity: 0.16,
+  roughness: 0.94,
   flatShading: true,
 });
 const irrigationMaterial = new MeshStandardMaterial({
-  color: "#6c9585",
-  roughness: 0.34,
-  metalness: 0.04,
+  color: "#4f796e",
+  emissive: "#24483f",
+  emissiveIntensity: 0.08,
+  roughness: 0.36,
+  metalness: 0.08,
   transparent: true,
-  opacity: 0.84,
+  opacity: 0.9,
+});
+const irrigationStoneMaterial = new MeshStandardMaterial({
+  color: "#ffffff",
+  emissive: "#c0ae83",
+  emissiveIntensity: 0.34,
+  roughness: 0.94,
+  metalness: 0,
+  vertexColors: true,
+  flatShading: true,
 });
 
 export function buildWilwatiktaWorld(
@@ -162,6 +176,10 @@ function createMarketSurfaceHierarchy(terrain: TerrainField): InstancedMesh {
     { x: 156, z: -267, width: 2.3, depth: 1.7, yaw: 2.38 },
     { x: 123, z: -269, width: 2.2, depth: 1.6, yaw: 2.03 },
     { x: 142, z: -273, width: 2.5, depth: 1.7, yaw: 2.4 },
+    { x: 105, z: -251, width: 1.7, depth: 1.2, yaw: 1.71 },
+    { x: 111, z: -260, width: 2, depth: 1.35, yaw: 2.67 },
+    { x: 118, z: -238, width: 1.8, depth: 1.15, yaw: 2.18 },
+    { x: 128, z: -243, width: 2.25, depth: 1.45, yaw: 1.94 },
   ];
 
   return createSurfaceBatch(
@@ -200,8 +218,15 @@ function createSurfaceBatch(
     transform.scale.set(patch.width, 1, patch.depth);
     transform.updateMatrix();
     mesh.setMatrixAt(index, transform.matrix);
+    if (material.vertexColors) {
+      const wearColors = ["#8d794f", "#776d4d", "#9b8256"] as const;
+      mesh.setColorAt(index, new Color(wearColors[index % wearColors.length]));
+    }
   });
   mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) {
+    mesh.instanceColor.needsUpdate = true;
+  }
   mesh.computeBoundingSphere();
   return mesh;
 }
@@ -227,6 +252,11 @@ function createWorldTerrain(terrain: TerrainField): Mesh {
     color.lerp(wet, moisture * 0.5);
     const eastward = Math.max(0, Math.min(1, (x - 140) / 220));
     color.lerp(dry, eastward * 0.34);
+    const materialVariation =
+      0.91 +
+      Math.sin(x * 0.071 + z * 0.043) * 0.055 +
+      Math.sin(x * -0.029 + z * 0.083) * 0.035;
+    color.multiplyScalar(materialVariation);
     colors.push(color.r, color.g, color.b);
   }
   geometry.setAttribute(
@@ -236,8 +266,8 @@ function createWorldTerrain(terrain: TerrainField): Mesh {
   geometry.computeVertexNormals();
   const material = new MeshStandardMaterial({
     vertexColors: true,
-    roughness: 1,
-    flatShading: true,
+    roughness: 0.9,
+    flatShading: false,
   });
   const mesh = new Mesh(geometry, material);
   mesh.name = "sculpted-seamless-route-terrain";
@@ -342,14 +372,10 @@ function createPaddyIrrigation(terrain: TerrainField): {
   const root = new Group();
   root.name = "authored-paddy-irrigation";
   const colliders: BoxCollider[] = [];
+  const panels: SurfacePatch[] = [];
   for (const z of [30, -18, -70, -124]) {
     for (const x of [-43, 43]) {
-      const water = new Mesh(new PlaneGeometry(42, 12), irrigationMaterial);
-      water.name = "shallow-irrigation-water";
-      water.rotation.x = -Math.PI / 2;
-      water.position.set(x, terrain.heightAt(x, z) + 0.055, z);
-      water.receiveShadow = true;
-      root.add(water);
+      panels.push({ x, z, width: 42, depth: 12 });
       colliders.push({
         minX: x - 21,
         maxX: x + 21,
@@ -360,7 +386,159 @@ function createPaddyIrrigation(terrain: TerrainField): {
       });
     }
   }
+  panels.push(
+    { x: 9, z: 52, width: 4.8, depth: 37, yaw: -0.025 },
+    { x: 21, z: 47, width: 17, depth: 15, yaw: -0.08 },
+    { x: 30, z: 68, width: 22, depth: 11, yaw: 0.04 },
+    { x: -31, z: 35, width: 20, depth: 10, yaw: 0.05 },
+  );
+
+  const waterGeometry = new PlaneGeometry(1, 1);
+  waterGeometry.rotateX(-Math.PI / 2);
+  const water = new InstancedMesh(
+    waterGeometry,
+    irrigationMaterial,
+    panels.length,
+  );
+  water.name = "paddy-irrigation-water-batch";
+  water.receiveShadow = true;
+  water.userData.nonColliding = true;
+  const waterTransform = new Object3D();
+  panels.forEach((panel, index) => {
+    waterTransform.position.set(
+      panel.x,
+      terrain.heightAt(panel.x, panel.z) + 0.11,
+      panel.z,
+    );
+    waterTransform.rotation.set(0, panel.yaw ?? 0, 0);
+    waterTransform.scale.set(panel.width, 1, panel.depth);
+    waterTransform.updateMatrix();
+    water.setMatrixAt(index, waterTransform.matrix);
+  });
+  water.instanceMatrix.needsUpdate = true;
+  water.computeBoundingSphere();
+  root.add(water);
+
+  const stoneCount = 48;
+  const stoneGeometry = new IcosahedronGeometry(1, 1);
+  const stones = new InstancedMesh(
+    stoneGeometry,
+    irrigationStoneMaterial,
+    stoneCount,
+  );
+  stones.name = "paddy-irrigation-stone-bank";
+  stones.castShadow = false;
+  stones.receiveShadow = false;
+  stones.userData.nonColliding = true;
+  const stoneTransform = new Object3D();
+  const stoneRandom = mulberry32(13_650);
+  const stoneColors = [
+    new Color("#c2b28b"),
+    new Color("#aa9b78"),
+    new Color("#918873"),
+  ];
+  for (let index = 0; index < stoneCount; index += 1) {
+    const innerEdge = index % 2 === 0;
+    const x = innerEdge
+      ? 6.8 + stoneRandom() * 1.3
+      : 19 + stoneRandom() * 2.4;
+    const z = 53 + stoneRandom() * 17;
+    const scale = 0.1 + stoneRandom() * 0.16;
+    stoneTransform.position.set(
+      x,
+      terrain.heightAt(x, z) + 0.08 + scale * 0.32,
+      z,
+    );
+    stoneTransform.rotation.set(
+      stoneRandom() * 0.22,
+      stoneRandom() * Math.PI,
+      stoneRandom() * 0.2,
+    );
+    stoneTransform.scale.set(
+      scale * (1.15 + stoneRandom() * 0.55),
+      scale * (0.5 + stoneRandom() * 0.3),
+      scale * (0.85 + stoneRandom() * 0.4),
+    );
+    stoneTransform.updateMatrix();
+    stones.setMatrixAt(index, stoneTransform.matrix);
+    stones.setColorAt(
+      index,
+      stoneColors[Math.floor(stoneRandom() * stoneColors.length)]!,
+    );
+  }
+  stones.instanceMatrix.needsUpdate = true;
+  stones.instanceColor!.needsUpdate = true;
+  stones.computeBoundingSphere();
+  root.add(stones);
+
+  root.add(createForegroundDrainage());
   return { root, colliders };
+}
+
+function createForegroundDrainage(): Mesh {
+  const columns = 5;
+  const rows = 7;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const wet = new Color("#2f625a");
+  const silt = new Color("#514a35");
+  const color = new Color();
+
+  for (let row = 0; row < rows; row += 1) {
+    const rowAmount = row / (rows - 1);
+    const z = 53 + rowAmount * 17;
+    for (let column = 0; column < columns; column += 1) {
+      const columnAmount = column / (columns - 1);
+      const x = 6.6 + columnAmount * 12.4;
+      positions.push(x, -0.16, z);
+      const siltAmount =
+        0.18 +
+        columnAmount * 0.28 +
+        Math.sin(row * 1.7 + column * 0.8) * 0.08;
+      color.copy(wet).lerp(silt, siltAmount);
+      colors.push(color.r, color.g, color.b);
+      if (row < rows - 1 && column < columns - 1) {
+        const offset = row * columns + column;
+        indices.push(
+          offset,
+          offset + columns,
+          offset + 1,
+          offset + 1,
+          offset + columns,
+          offset + columns + 1,
+        );
+      }
+    }
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array(positions), 3),
+  );
+  geometry.setAttribute(
+    "color",
+    new BufferAttribute(new Float32Array(colors), 3),
+  );
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const material = new MeshStandardMaterial({
+    color: "#ffffff",
+    emissive: "#24483f",
+    emissiveIntensity: 0.08,
+    roughness: 0.42,
+    metalness: 0.04,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.94,
+    side: DoubleSide,
+  });
+  const drainage = new Mesh(geometry, material);
+  drainage.name = "paddy-foreground-drainage";
+  drainage.receiveShadow = false;
+  drainage.userData.nonColliding = true;
+  return drainage;
 }
 
 interface BambooDetailChunk {

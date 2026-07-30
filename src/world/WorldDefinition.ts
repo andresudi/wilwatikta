@@ -159,7 +159,7 @@ export const SPAWNS = {
     "paddies",
     { x: 0, y: 0, z: 68 },
     "rice-paddies",
-    -0.035,
+    -0.09,
     -0.7,
   ),
   village: createSpawn(

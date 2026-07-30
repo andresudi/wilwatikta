@@ -43,9 +43,9 @@ const VEGETATION_PATCHES = [
   { x: 170, z: 35, width: 120, depth: 100 },
 ] as const satisfies readonly VegetationPatch[];
 const NEAR_BANK_PATCH = {
-  x: 14,
+  x: 23,
   z: 58,
-  width: 24,
+  width: 26,
   depth: 40,
 } as const satisfies VegetationPatch;
 
@@ -169,10 +169,10 @@ export class VegetationField extends Object3D {
     const blade = new Object3D();
     const phases = new Float32Array(instanceCount);
     const colors = [
-      new Color("#78964b"),
-      new Color("#94ad52"),
-      new Color("#b1ba5f"),
-      new Color("#c9b86d"),
+      new Color("#839644"),
+      new Color("#a4aa46"),
+      new Color("#c0b451"),
+      new Color("#d2bd66"),
     ];
 
     let index = 0;
@@ -232,10 +232,10 @@ export class VegetationField extends Object3D {
   private createWindMaterial(): MeshStandardMaterial {
     const material = new MeshStandardMaterial({
       color: "#ffffff",
-      emissive: "#6f873e",
-      emissiveIntensity: 0.46,
+      emissive: "#5f5527",
+      emissiveIntensity: 0.2,
       vertexColors: true,
-      roughness: 0.86,
+      roughness: 0.74,
       metalness: 0,
       side: DoubleSide,
     });
@@ -279,7 +279,7 @@ export class VegetationField extends Object3D {
         `,
       );
     };
-    material.customProgramCacheKey = () => "wilwatikta-wind-rice-tuft-v2";
+    material.customProgramCacheKey = () => "wilwatikta-wind-rice-tuft-v3";
     return material;
   }
 }
@@ -288,8 +288,12 @@ function createRiceTuftGeometry(): BufferGeometry {
   const geometry = new BufferGeometry();
   const positions: number[] = [];
   const uvs: number[] = [];
+  const colors: number[] = [];
   const indices: number[] = [];
-  const leavesPerTuft = 5;
+  const leavesPerTuft = 9;
+  const rootColor = new Color("#657f36");
+  const tipColor = new Color("#dac76f");
+  const vertexColor = new Color();
 
   for (let leaf = 0; leaf < leavesPerTuft; leaf += 1) {
     const angle = (leaf / leavesPerTuft) * Math.PI * 2;
@@ -305,13 +309,15 @@ function createRiceTuftGeometry(): BufferGeometry {
         sideZ * side + leanZ * lean,
       );
       uvs.push(side / 0.84 + 0.5, y);
+      vertexColor.copy(rootColor).lerp(tipColor, y * 0.92);
+      colors.push(vertexColor.r, vertexColor.g, vertexColor.b);
     };
 
-    addVertex(-0.24, 0, 0);
-    addVertex(0.24, 0, 0);
-    addVertex(-0.42, 0.58, 0.08);
-    addVertex(0.42, 0.58, 0.08);
-    addVertex(0, 1, 0.25);
+    addVertex(-0.1, 0, 0);
+    addVertex(0.1, 0, 0);
+    addVertex(-0.16, 0.58, 0.055);
+    addVertex(0.16, 0.58, 0.055);
+    addVertex(0, 1, 0.18);
     indices.push(
       offset, offset + 1, offset + 2,
       offset + 1, offset + 3, offset + 2,
@@ -326,6 +332,10 @@ function createRiceTuftGeometry(): BufferGeometry {
   geometry.setAttribute(
     "uv",
     new BufferAttribute(new Float32Array(uvs), 2),
+  );
+  geometry.setAttribute(
+    "color",
+    new BufferAttribute(new Float32Array(colors), 3),
   );
   geometry.setIndex(indices);
   geometry.computeVertexNormals();

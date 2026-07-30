@@ -23,10 +23,11 @@ describe("TerrainField", () => {
 
   it("raises a near east paddy embankment without lifting the opening route", () => {
     const terrain = new TerrainField(1365);
-    const eastBankHeight = terrain.heightAt(14, 58);
+    const eastBankHeight = terrain.heightAt(23, 58);
     const westFieldHeight = terrain.heightAt(-14, 58);
 
     expect(eastBankHeight - westFieldHeight).toBeGreaterThanOrEqual(1.4);
+    expect(terrain.heightAt(12, 60)).toBeLessThanOrEqual(-0.2);
     for (const z of [68, 58, 48, 38, 28]) {
       expect(terrain.heightAt(0, z)).toBeCloseTo(0, 1);
     }

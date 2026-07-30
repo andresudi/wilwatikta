@@ -7,7 +7,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 
-export const PAINTERLY_SOFTENING_STRENGTH = 0.08;
+export const PAINTERLY_SOFTENING_STRENGTH = 0.24;
 
 const painterlyGrade = {
   uniforms: {
@@ -37,14 +37,27 @@ const painterlyGrade = {
 
     void main() {
       vec4 source = texture2D(tDiffuse, vUv);
-      vec3 soft = (
-        texture2D(tDiffuse, vUv + vec2(texelSize.x, 0.0)).rgb +
-        texture2D(tDiffuse, vUv - vec2(texelSize.x, 0.0)).rgb +
-        texture2D(tDiffuse, vUv + vec2(0.0, texelSize.y)).rgb +
-        texture2D(tDiffuse, vUv - vec2(0.0, texelSize.y)).rgb
-      ) * 0.25;
+      vec2 radius = texelSize * 1.6;
+      vec3 axial =
+        texture2D(tDiffuse, vUv + vec2(radius.x, 0.0)).rgb +
+        texture2D(tDiffuse, vUv - vec2(radius.x, 0.0)).rgb +
+        texture2D(tDiffuse, vUv + vec2(0.0, radius.y)).rgb +
+        texture2D(tDiffuse, vUv - vec2(0.0, radius.y)).rgb;
+      vec3 diagonal =
+        texture2D(tDiffuse, vUv + radius).rgb +
+        texture2D(tDiffuse, vUv - radius).rgb +
+        texture2D(tDiffuse, vUv + vec2(radius.x, -radius.y)).rgb +
+        texture2D(tDiffuse, vUv + vec2(-radius.x, radius.y)).rgb;
+      vec3 soft = source.rgb * 0.24 + axial * 0.13 + diagonal * 0.06;
+      float edgeDetail = length(source.rgb - soft);
+      float edgeGuard = smoothstep(0.035, 0.18, edgeDetail);
+      float adaptiveSoftening = mix(
+        softenStrength,
+        softenStrength * 0.58,
+        edgeGuard
+      );
       vec3 color = max(
-        mix(source.rgb, soft, softenStrength),
+        mix(source.rgb, soft, adaptiveSoftening),
         vec3(0.0)
       );
       float luma = painterlyLuma(color);
@@ -54,6 +67,9 @@ const painterlyGrade = {
       color *= mix(vec3(1.0), highlightTint, smoothstep(0.44, 1.18, luma) * gradeStrength);
       color = mix(vec3(painterlyLuma(color)), color, 0.94);
       color += vec3(0.006, 0.008, 0.012) * gradeStrength;
+      float wash = sin(vUv.x * 43.0 + vUv.y * 19.0) *
+        sin(vUv.y * 37.0 - vUv.x * 11.0);
+      color *= 1.0 + wash * 0.012 * gradeStrength;
 
       vec2 centered = vUv - 0.5;
       float vignette = smoothstep(0.78, 0.18, dot(centered, centered));

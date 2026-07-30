@@ -3,15 +3,17 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
 ## Task 11: final acceptance remediation
 
 - Audited the unchanged current Lentils snapshot against four current-head
-  Wilwatikta views. Three visual iterations culminated in
-  `output/web-game/task-11/reference/current-head-qa-sheet-v3.png`;
+  Wilwatikta views. The same-reviewer fix loop culminated in
+  `output/web-game/task-11/reference/current-head-qa-sheet-v4.png`;
   `design-qa.md` records no open P0/P1/P2 findings.
-- The opening remains at `(0,0,68)`, now with a 60° FOV and -0.70 rad yaw.
+- The opening remains at `(0,0,68)`, now with a 60° FOV, -0.70 rad yaw,
+  and -0.09 rad pitch.
   It retains the northbound route in frame while adding a dense, wind-driven
-  east-bank foreground, stronger atmospheric layering, batched landmark
-  hierarchy, restrained market ground wear, and bounded 0.08 watercolor
-  softening. Rice, grass, bamboo, and broadleaf materials all respond to the
-  traveling wind field.
+  nine-blade east-bank foreground, a route-safe horizontal irrigated basin
+  with light rim stones, stronger atmospheric layering, warm soft fill,
+  batched landmark hierarchy, restrained market ground wear, and bounded
+  edge-aware 0.24 watercolor softening. Rice, grass, bamboo, and broadleaf
+  materials all respond to the traveling wind field.
 - The final 3×4 matrix refreshed
   `output/web-game/task-11/final/{paddies,market-peak,gate,petirtaan}`.
   All 12 states are grounded in their expected zone with null snapshot errors
@@ -26,16 +28,18 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
   `output/web-game/task-11/npc-foot-close/`.
 - Hardware validation used Google Chrome 150 at 1280×720 DPR 1 with the
   requested Metal backend; the reported renderer was Apple M1 Pro ANGLE
-  Metal. Medium sampled 180 frames at 97.960 FPS, 8.35 ms median, and
-  19.326 ms worst sustained frame time, exceeding the 60 FPS target and the
-  approximately 45 FPS downgrade threshold. The separate SwiftShader route
-  probe remains disclosed as software-renderer diagnostic evidence.
+  Metal. Medium sampled 180 frames at 75.003 FPS, 8.3 ms median, and
+  38.334 ms worst sustained frame time, exceeding the 60 FPS target and the
+  approximately 45 FPS downgrade threshold. Console, page, and failed-response
+  lists are empty; `/favicon.svg` is served successfully. The separate
+  SwiftShader route probe remains disclosed as software-renderer diagnostic
+  evidence.
 - Historical wording now attributes the UNESCO page precisely to the
   Indonesia State Party’s Tentative List hosted by UNESCO and credits
   Utsman Amiruddin Sulaiman and Setyawan.
-- Fresh final verification: 33 Vitest files / 213 tests pass; TypeScript
-  `--noEmit` passes; the production build passes at 671.01 kB minified /
-  175.35 kB gzip with the known chunk-size advisory.
+- Fresh final verification: 33 Vitest files / 215 tests pass; TypeScript
+  `--noEmit` passes; the production build passes at 674.57 kB minified /
+  176.51 kB gzip with the known chunk-size advisory.
 - Per the user's final instruction, Task 12 is skipped and the accepted local
   demo is handed off directly.
 

@@ -14,7 +14,7 @@ export class TerrainField {
     const routeDistance = Math.abs(x - authoredRouteCenterX(z));
     height *= smoothstep(4, 15, routeDistance);
     const openingBankDistance = Math.hypot(
-      (x - 14) / 10,
+      (x - 23) / 10,
       (z - 58) / 18,
     );
     const openingBank =
@@ -30,6 +30,12 @@ export class TerrainField {
     }
     const worldRouteDistance = distanceToWorldRoute(x, z);
     height *= smoothstep(5, 17, worldRouteDistance);
+    const drainageBlend =
+      smoothstep(6.3, 7.3, x) *
+      (1 - smoothstep(18.2, 19.4, x)) *
+      smoothstep(51.5, 54, z) *
+      (1 - smoothstep(69, 71.5, z));
+    height = lerp(height, -0.3, drainageBlend);
 
     return height;
   }

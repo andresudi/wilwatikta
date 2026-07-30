@@ -3,6 +3,7 @@ import {
   Group,
   InstancedMesh,
   Matrix4,
+  Mesh,
   Sprite,
   Vector3,
 } from "three";
@@ -189,6 +190,26 @@ describe("typed world definitions", () => {
 });
 
 describe("procedural landmark factories", () => {
+  it("batches route-safe reflective water and stone richness around the opening paddies", () => {
+    const world = buildWilwatiktaWorld(new TerrainField(1365), 1365);
+    const water = world.root.getObjectByName("paddy-irrigation-water-batch");
+    const stones = world.root.getObjectByName(
+      "paddy-irrigation-stone-bank",
+    );
+    const drainage = world.root.getObjectByName(
+      "paddy-foreground-drainage",
+    );
+
+    expect(water).toBeInstanceOf(InstancedMesh);
+    expect((water as InstancedMesh).count).toBeGreaterThanOrEqual(12);
+    expect(stones).toBeInstanceOf(InstancedMesh);
+    expect((stones as InstancedMesh).count).toBeGreaterThanOrEqual(28);
+    expect(drainage).toBeInstanceOf(Mesh);
+    expect(
+      (drainage as Mesh).geometry.getAttribute("position").count,
+    ).toBeGreaterThanOrEqual(24);
+  });
+
   it("grounds the split gate with a batched masonry hierarchy while keeping the route passage open", () => {
     const gate = buildSplitGate({ x: 0, y: 0, z: 0 });
     const objectNames = new Set<string>();

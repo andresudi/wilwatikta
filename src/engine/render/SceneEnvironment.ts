@@ -58,14 +58,14 @@ export function createSceneEnvironment(
   terrain: TerrainField,
   wind: WindField,
 ): SceneEnvironment {
-  scene.background = new Color("#d9ccb1");
-  scene.fog = new FogExp2("#d5c7aa", 0.0036);
+  scene.background = new Color("#dcc9a5");
+  scene.fog = new FogExp2("#d9c39d", 0.0029);
   scene.add(createSkyDome());
 
-  const hemisphere = new HemisphereLight("#f7d6a0", "#35483a", 1.15);
+  const hemisphere = new HemisphereLight("#ffe1b0", "#756b4d", 1.42);
   scene.add(hemisphere);
 
-  const sun = new DirectionalLight("#ffc487", 4.6);
+  const sun = new DirectionalLight("#ffd08c", 5.2);
   sun.position.set(-140, 74, 86);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1_024, 1_024);
@@ -75,7 +75,7 @@ export function createSceneEnvironment(
   sun.shadow.camera.right = 92;
   sun.shadow.camera.top = 92;
   sun.shadow.camera.bottom = -92;
-  sun.shadow.radius = 2.2;
+  sun.shadow.radius = 3.6;
   sun.shadow.bias = -0.00012;
   sun.shadow.normalBias = 0.018;
   scene.add(sun, sun.target);

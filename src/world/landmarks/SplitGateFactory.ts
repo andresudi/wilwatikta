@@ -10,18 +10,22 @@ import type { LandmarkBuild } from "../ActivityAnchorDefinition";
 import type { Vec3 } from "../WorldTypes";
 
 const brickMaterial = new MeshStandardMaterial({
-  color: "#a34831",
-  roughness: 0.98,
+  color: "#b85a37",
+  emissive: "#35160f",
+  emissiveIntensity: 0.08,
+  roughness: 0.86,
   flatShading: true,
 });
 const darkBrickMaterial = new MeshStandardMaterial({
-  color: "#713326",
-  roughness: 1,
+  color: "#84402d",
+  emissive: "#2b120d",
+  emissiveIntensity: 0.08,
+  roughness: 0.9,
   flatShading: true,
 });
 const pavingMaterial = new MeshStandardMaterial({
-  color: "#66594a",
-  roughness: 1,
+  color: "#85735b",
+  roughness: 0.9,
   flatShading: true,
 });
 

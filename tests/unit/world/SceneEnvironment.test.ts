@@ -1,5 +1,6 @@
 import {
   DirectionalLight,
+  FogExp2,
   HemisphereLight,
   Mesh,
   PerspectiveCamera,
@@ -56,7 +57,7 @@ it("keeps the bounded directional-shadow frustum centered near later route camer
   ).toBeLessThanOrEqual(55);
 });
 
-it("bounds hemisphere fill so directional light can model warm and cool planes", () => {
+it("uses warm soft fill and broad directional shadows without near-black planes", () => {
   const scene = new Scene();
   createSceneEnvironment(
     scene,
@@ -72,9 +73,16 @@ it("bounds hemisphere fill so directional light can model warm and cool planes",
   const hemisphere = scene.children.find(
     (child): child is HemisphereLight => child instanceof HemisphereLight,
   )!;
+  const sun = scene.children.find(
+    (child): child is DirectionalLight => child instanceof DirectionalLight,
+  )!;
 
-  expect(hemisphere.intensity).toBeGreaterThanOrEqual(1.05);
-  expect(hemisphere.intensity).toBeLessThanOrEqual(1.2);
+  expect(hemisphere.intensity).toBeGreaterThanOrEqual(1.3);
+  expect(hemisphere.intensity).toBeLessThanOrEqual(1.55);
+  expect(hemisphere.groundColor.getHexString()).toBe("756b4d");
+  expect(sun.shadow.radius).toBeGreaterThanOrEqual(3.2);
+  expect(scene.fog).toBeInstanceOf(FogExp2);
+  expect((scene.fog as FogExp2).density).toBeLessThanOrEqual(0.0032);
 });
 
 it("keeps haze-cloud silhouettes framed and subordinate at the production FOV", () => {

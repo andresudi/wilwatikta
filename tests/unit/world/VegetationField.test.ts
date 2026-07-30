@@ -202,7 +202,7 @@ describe("VegetationField", () => {
         batch.getMatrixAt(index, matrix);
         position.setFromMatrixPosition(matrix).add(batch.position);
         const normalizedDistance = Math.hypot(
-          (position.x - 14) / 12,
+          (position.x - 23) / 13,
           (position.z - 58) / 20,
         );
         if (normalizedDistance <= 1) {
@@ -217,6 +217,27 @@ describe("VegetationField", () => {
       expect(position.x).toBeGreaterThanOrEqual(6.2);
     }
     expect(bankTufts).toBeGreaterThanOrEqual(1_700);
+  });
+
+  it("uses fine multi-blade tuft geometry without adding vegetation batches", () => {
+    const field = new VegetationField(
+      new TerrainField(1365),
+      new WindField(1365),
+      1365,
+    );
+    const batches = field.children as InstancedMesh[];
+    const positions = batches[0]!.geometry.getAttribute("position");
+    let maximumHorizontalRadius = 0;
+    for (let index = 0; index < positions.count; index += 1) {
+      maximumHorizontalRadius = Math.max(
+        maximumHorizontalRadius,
+        Math.hypot(positions.getX(index), positions.getZ(index)),
+      );
+    }
+
+    expect(batches).toHaveLength(15);
+    expect(positions.count).toBeGreaterThanOrEqual(45);
+    expect(maximumHorizontalRadius).toBeLessThanOrEqual(0.3);
   });
 
 });
