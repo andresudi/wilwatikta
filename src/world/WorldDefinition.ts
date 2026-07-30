@@ -10,7 +10,7 @@ export const WORLD_ROUTE = [
   { x: 130, y: 0, z: -260 },
   { x: 280, y: 0, z: -210 },
   { x: 340, y: 0, z: -70 },
-  { x: 250, y: 0, z: 90 },
+  { x: 238, y: 0, z: 80 },
   { x: 100, y: 0, z: 140 },
   { x: 0, y: 0, z: 0 },
 ] as const satisfies readonly Vec3[];

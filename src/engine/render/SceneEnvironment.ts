@@ -240,6 +240,7 @@ function createRoundedRocks(terrain: TerrainField, seed: number): Group {
 function createVolcanicHorizon(): Group {
   const group = new Group();
   group.name = "layered-east-java-volcanic-horizon";
+  group.position.z = -170;
   const layers = [
     { x: -122, z: -252, radius: 112, height: 82, color: "#536b63" },
     { x: 112, z: -334, radius: 158, height: 114, color: "#70847e" },

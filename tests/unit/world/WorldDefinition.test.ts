@@ -18,6 +18,7 @@ import {
 import { buildPetirtaan } from "../../../src/world/landmarks/PetirtaanFactory";
 import { buildSplitGate } from "../../../src/world/landmarks/SplitGateFactory";
 import { NavGraph } from "../../../src/world/navigation/NavGraph";
+import { PlayerCollision } from "../../../src/player/PlayerCollision";
 import { TerrainField } from "../../../src/world/terrain/TerrainField";
 import { ZoneTracker } from "../../../src/world/zones/ZoneTracker";
 import { buildWilwatiktaWorld } from "../../../src/world/buildWilwatiktaWorld";
@@ -35,7 +36,7 @@ describe("WORLD_ROUTE", () => {
     }
 
     expect(last).toEqual(first);
-    expect(routeLength).toBeCloseTo(1_148.1775, 3);
+    expect(routeLength).toBeCloseTo(1_138.3619, 3);
     expect(routeLength / 1.75).toBeGreaterThanOrEqual(480);
     expect(routeLength / 1.75).toBeLessThanOrEqual(720);
   });
@@ -75,6 +76,19 @@ describe("WORLD_ROUTE", () => {
         terrain.heightAt(point.x, point.z),
         `route point ${JSON.stringify(point)}`,
       ).toBeCloseTo(point.y, 1);
+    }
+  });
+
+  it("keeps every observation waypoint outside authored solid colliders", () => {
+    const world = buildWilwatiktaWorld(new TerrainField(1365), 1365);
+    const collision = new PlayerCollision(world.colliders);
+
+    for (const point of WORLD_ROUTE) {
+      const result = collision.resolve(point, 0.65, 1.7);
+      expect(
+        result.position,
+        `blocked route waypoint ${JSON.stringify(point)}`,
+      ).toEqual(point);
     }
   });
 });

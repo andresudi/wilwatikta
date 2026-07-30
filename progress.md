@@ -1,5 +1,108 @@
 Original prompt: Build a first-person HTML walking game closely matching Lentils’ Hoshi-no-Tani CodePen, transformed into a living Majapahit-era East Java world with rice fields, village, market, terracotta architecture, volumetric 3D NPCs, and a browser harness/iteration loop. The final build must also be reviewed by the user's Claude Code Opus 5.
 
+## Task 11: historical art direction and first-playable acceptance
+
+- Added `docs/research/historical-art-direction.md` with a circa-1365
+  fictional-composite framing, confidence labels, source-backed direction for
+  Trowulan's volcanic rice plain and waterworks, Wringinlawang-like split
+  gates, petirtaan, terracotta, post-built structures, markets, ordinary
+  clothing/hair, and explicit artistic-inference and anachronism guardrails.
+  Sources are UNESCO, Indonesian heritage authorities, BRIN publications,
+  period-material scholarship, and the Met; no Wikipedia, social-media, or
+  tourism summary is used as evidence.
+- Dependency/asset audit: `pnpm list --depth Infinity` completed under the
+  approved environment and enumerated 195 packages. The only direct
+  production dependency is `three@0.185.1`; direct development dependencies
+  are `@types/node`, `@types/three`, `jsdom`, `playwright`, `typescript`,
+  `vite`, and `vitest`. `NOTICE.md` now records each direct dependency's role,
+  pinned version, license, package release, upstream source, and license link.
+  The transitive development tree remains pinned in `pnpm-lock.yaml` and is
+  not shipped as runtime code.
+- Provenance reconciliation: `public/` and `public/assets/` are absent, so no
+  file-backed production media ships. Production visuals and Web Audio are
+  project-authored procedural output. `third_party/hoshi-no-tani/` remains a
+  quarantined, non-imported CodePen MIT snapshot with unchanged canonical
+  SHA-256
+  `22df19ca529306eb4c9742fedbbc3fa6b0d0d78e3985e064b180b192ef8dab41`.
+  The only production `https://` source literal is the inert
+  `https://wilwatikta.local` URL-parsing base; no remote image, model, font,
+  audio, or media fetch exists.
+- Visual acceptance RED: the original market frame placed the player inside
+  the fixed volcanic-horizon footprint. The left cone became a close polygonal
+  wall that occupied most of the market view. A focused scene-bounds
+  regression failed with route clearances of only `40.80 m`, `-81.80 m`, and
+  `16.00 m` for the three layers. GREEN changed one visual parameter:
+  `createVolcanicHorizon()` now offsets the whole horizon `-170 m` in Z.
+  The regression requires every volcanic layer to remain at least 80 m from
+  every route point.
+- Fresh post-fix selected captures are
+  `output/web-game/task-11/final/{paddies,market-peak,gate,petirtaan}/shot-2.png`.
+  All four 1280×720 originals were opened. Paddies preserves its broad raised
+  dike, dense rice, warm haze, clouds, and layered distant volcanoes. The
+  market now keeps the left volcano as a bounded background silhouette rather
+  than a dominating wall. The gate has two separate grounded stepped brick
+  piers and an open passage. Petirtaan shows its low brick enclosure, steps,
+  teal water, bamboo, and two volumetric residents. All 12 fresh states are
+  ready, grounded, in the expected zone, Medium, snapshot-error-free, and
+  produced no `errors-*.json`.
+- Route acceptance RED: a real keyboard/manual-fixed-step traversal reached
+  paddies, village, market, craft yard, and gate, then stopped grounded at
+  `(249.956, 84.650)`, `5.35 m` short of the old petirtaan centre waypoint
+  `(250,90)`. The pool collider resolved that authored point to `z=95.65`.
+  A new focused regression failed on that exact blocked waypoint. GREEN moves
+  the observation point to the close, walkable petirtaan edge `(238,80)` and
+  requires every route observation point to remain outside player-expanded
+  world colliders.
+- The first complete corrected trace was deliberately rejected for duration:
+  it closed the route in `12:37.604` including 56 seconds of observation
+  stops, outside the binding 8–12 minute range. That evidence is retained as
+  `.superpowers/sdd/2026-07-30-wilwatikta-implementation/task-11-route-trace-rejected-12m37s.json`.
+  The accepted unchanged-speed trace uses six realistic three-second
+  observation stops and closes every zone/landmark in `719.604 s`
+  (`11:59.604`) total. It measures `1,206.064 m` of actual keyboard-driven
+  movement, records one successful market sidestep recovery, and returns
+  grounded at `(0.409, 0.697)` in paddies with no page/console error. Canonical
+  trace:
+  `.superpowers/sdd/2026-07-30-wilwatikta-implementation/task-11-route-trace.json`.
+- Collision evidence separately holds forward input against the west split
+  gate pier, backs out to `(333.984,-77.855)`, then proceeds through the
+  opening to `(344.515,-64.407)`. The complete route needs no loading screen.
+  Existing safety-floor and collision suites cover recovery from invalid
+  vertical state and solid overlap.
+- Market acceptance: the selected market state contains 16 volumetric NPCs,
+  all eight roles, nine meaningful non-walking actions, one active pair, zero
+  duplicate reservations, and no obvious sustained overlap, blocked route, or
+  foot sliding in the opened frame/three-step sequence. NPC and landmark
+  factory tests also prohibit sprites. The complete timed route records 16
+  active NPCs and five concurrent non-walking market actions at its market
+  stop.
+- Environment/accessibility acceptance: deterministic `WindField` tests prove
+  traveling seeded gusts and vegetation tests apply the field across rice,
+  grass, and bamboo detail. A real-start market check unlocked Web Audio with
+  four active emitters; mute became true immediately. Reduced motion remained
+  true while walking and held `headBobOffset` at zero. Quality remained
+  Medium.
+- Medium performance telemetry on Apple arm64 / Headless Chromium
+  `151.0.7922.34` / SwiftShader at 1280×720 DPR 1 records 193 draw calls and
+  35,957 triangles, within the `<250` Medium draw-call working budget.
+  SwiftShader measured about 8 FPS and is explicitly not representative of
+  the requested typical hardware-accelerated mid-range device; the audit does
+  not claim that this software-rendered result proves 30 FPS.
+- Lentils comparison used the unchanged audited raw snapshot plus prior local
+  benchmark evidence. The required in-app Browser runtime reported no
+  available browser instance, so the live Pen could not be reopened for a
+  side-by-side interactive pass. Compared with the reference, Wilwatikta
+  keeps coherent traveling vegetation waves at a coarser density, warm pale
+  aerial depth, soft shadows, restrained bloom, and broad landscape scale.
+  Its `1.75 m/s` walking speed is intentionally calmer than the reference
+  source's `3.45 m/s`; its olive/terracotta historical palette replaces the
+  reference's cool fantasy valley while preserving painterly cohesion.
+- Verification after acceptance fixes: full Vitest passes 31 files / 198
+  tests; TypeScript `--noEmit` passes; Vite production build passes at
+  663.10 kB minified / 172.90 kB gzip for the application chunk, retaining
+  the existing chunk-size advisory. `git diff --check` is part of the final
+  commit gate.
+
 ## Task 10: deterministic browser harness baseline
 
 - Verified the assigned linked worktree on `feature/wilwatikta-first-playable`.
