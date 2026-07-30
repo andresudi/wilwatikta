@@ -1,4 +1,8 @@
 import type { ZoneId } from "../../world/WorldTypes";
+import type {
+  GameSettings,
+  QualityPreset,
+} from "../settings/GameSettings";
 
 export type GameMode = "loading" | "ready" | "paused" | "error";
 
@@ -44,6 +48,14 @@ export interface GameSnapshot {
       mid: number;
       far: number;
     };
+  };
+  settings?: GameSettings & { quality: QualityPreset };
+  audio?: {
+    audioAvailable: boolean;
+    unlocked: boolean;
+    muted: boolean;
+    suspended: boolean;
+    activeEmitters: number;
   };
   performance: { fps: number; drawCalls: number; triangles: number };
   error?: { code: string; message: string };

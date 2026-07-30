@@ -36,9 +36,19 @@ import {
 } from "./world/buildWilwatiktaWorld";
 import { CrowdManager } from "./npc/CrowdManager";
 import { NavGraph } from "./world/navigation/NavGraph";
+import {
+  SettingsStore,
+  type GameSettings,
+  type SettingsStorage,
+} from "./engine/settings/GameSettings";
+import { AppShell } from "./ui/AppShell";
+import {
+  AudioDirector,
+  spatialActivityFromNpcs,
+} from "./audio/AudioDirector";
 
 const coordinateSystem = "right-handed metres: +x east, +y up, -z north" as const;
-const LOOK_SENSITIVITY = 0.002;
+const LOOK_SENSITIVITY_SCALE = 0.004;
 
 export class GameApp implements SimulationRuntime {
   private mode: GameMode = "loading";
@@ -57,8 +67,10 @@ export class GameApp implements SimulationRuntime {
   );
   private readonly player: PlayerController;
   private readonly input: InputState;
-  private readonly startButton: HTMLButtonElement | null;
-  private readonly startOverlay: HTMLElement | null;
+  private readonly settingsStore: SettingsStore;
+  private settings: GameSettings;
+  private readonly shell: AppShell;
+  private readonly audio: AudioDirector;
   private readonly mediaQuery: MediaQueryList | undefined;
 
   constructor(
@@ -66,6 +78,8 @@ export class GameApp implements SimulationRuntime {
     private readonly browserWindow: Window = window,
     private readonly browserDocument: Document = document,
   ) {
+    this.settingsStore = new SettingsStore(resolveStorage(browserWindow));
+    this.settings = this.settingsStore.load();
     this.scenario = resolveScenario(browserWindow.location.href);
     this.wind = new WindField(
       this.scenario.seed,
@@ -73,6 +87,7 @@ export class GameApp implements SimulationRuntime {
     );
     this.terrain = new TerrainField(this.scenario.seed);
     this.renderer = new RendererSystem(canvas);
+    this.renderer.setFieldOfView(this.settings.fieldOfView);
     this.environment = createSceneEnvironment(
       this.renderer.scene,
       this.renderer.camera,
@@ -92,9 +107,11 @@ export class GameApp implements SimulationRuntime {
       seed: this.scenario.seed,
     });
     this.crowdEnabled = !this.scenario.developmentCharacterLineup;
+    this.mediaQuery = browserWindow.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    );
     const reducedMotion =
-      browserWindow.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
-      false;
+      this.settings.reducedMotion || (this.mediaQuery?.matches ?? false);
     this.player = new PlayerController(
       this.terrain,
       new PlayerCollision(this.world.colliders),
@@ -117,12 +134,30 @@ export class GameApp implements SimulationRuntime {
     if (this.crowdEnabled) {
       this.crowd.update(0, this.player.position);
     }
+    const host = canvas.parentElement;
+    if (!(host instanceof HTMLElement)) {
+      throw new Error("Wilwatikta requires a canvas container.");
+    }
+    this.shell = new AppShell(host, this.settings, {
+      onStart: this.requestStart,
+      onSettingsChange: this.applySettings,
+      onMuteChange: (muted) => this.audio.setMuted(muted),
+    });
+    this.audio = new AudioDirector({
+      document: browserDocument,
+      masterVolume: this.settings.masterVolume,
+      onStatus: (message) => this.shell.setStatus(message),
+    });
     this.input = new InputState(browserWindow, browserDocument, {
       pointerLockTarget: canvas,
       onLook: (movementX, movementY) => {
         this.player.look(
-          -movementX * LOOK_SENSITIVITY,
-          -movementY * LOOK_SENSITIVITY,
+          -movementX *
+            LOOK_SENSITIVITY_SCALE *
+            this.settings.mouseSensitivity,
+          -movementY *
+            LOOK_SENSITIVITY_SCALE *
+            this.settings.mouseSensitivity,
         );
         this.syncCamera();
       },
@@ -135,9 +170,6 @@ export class GameApp implements SimulationRuntime {
       },
     });
     this.input.setEnabled(false);
-    this.startButton = browserDocument.querySelector("#start-button");
-    this.startOverlay = browserDocument.querySelector("#start-overlay");
-    this.startButton?.addEventListener("click", this.requestPointerLock);
     browserDocument.addEventListener(
       "pointerlockchange",
       this.onPointerLockChange,
@@ -145,9 +177,6 @@ export class GameApp implements SimulationRuntime {
     browserDocument.addEventListener(
       "fullscreenchange",
       this.resizeFromContainer,
-    );
-    this.mediaQuery = browserWindow.matchMedia?.(
-      "(prefers-reduced-motion: reduce)",
     );
     this.mediaQuery?.addEventListener("change", this.onReducedMotionChange);
   }
@@ -157,11 +186,9 @@ export class GameApp implements SimulationRuntime {
     this.environment.update(this.timeSeconds);
     this.syncCamera();
     this.render(0);
-    if (this.startButton) {
-      this.startButton.disabled = false;
-    }
-    if (this.scenario.harness && this.startOverlay) {
-      this.startOverlay.hidden = true;
+    this.shell.setReady();
+    if (this.scenario.harness) {
+      this.shell.setWalking();
     }
   }
 
@@ -179,6 +206,22 @@ export class GameApp implements SimulationRuntime {
       if (this.crowdEnabled) {
         this.crowd.update(dtSeconds, this.player.position);
       }
+      const wind = this.wind.sample(
+        this.player.position.x,
+        this.player.position.z,
+        this.timeSeconds,
+      );
+      this.audio.update(
+        {
+          zone: this.zoneTracker.zoneAt(this.player.position),
+          windStrength: wind.strength,
+          velocity: this.player.velocity,
+          npcActivity: spatialActivityFromNpcs(
+            this.crowdEnabled ? this.crowd.snapshotVisible() : [],
+          ),
+        },
+        dtSeconds,
+      );
       this.syncCamera();
     }
   }
@@ -193,14 +236,11 @@ export class GameApp implements SimulationRuntime {
       this.mode = "paused";
     }
     this.input.setEnabled(false);
-    if (this.startOverlay) {
-      this.startOverlay.hidden = false;
-    }
+    this.shell.setPaused();
   }
 
   dispose(): void {
     this.input.dispose();
-    this.startButton?.removeEventListener("click", this.requestPointerLock);
     this.browserDocument.removeEventListener(
       "pointerlockchange",
       this.onPointerLockChange,
@@ -213,6 +253,8 @@ export class GameApp implements SimulationRuntime {
       "change",
       this.onReducedMotionChange,
     );
+    this.audio.dispose();
+    this.shell.dispose();
     this.crowd.dispose();
     this.renderer.dispose();
   }
@@ -261,6 +303,8 @@ export class GameApp implements SimulationRuntime {
           ? crowd.updatesByLod
           : { near: 0, mid: 0, far: 0 },
       },
+      settings: { ...this.settings },
+      audio: this.audio.status,
       performance: {
         fps: 60,
         drawCalls: stats.drawCalls,
@@ -285,12 +329,19 @@ export class GameApp implements SimulationRuntime {
     );
   }
 
-  private readonly requestPointerLock = (): void => {
+  private readonly requestStart = (): void => {
     if (this.mode !== "ready" && this.mode !== "paused") {
       return;
     }
-
-    void requestPointerLockSafely(this.canvas);
+    this.shell.setStatus("Entering the landscape…");
+    void this.audio.unlock();
+    void requestPointerLockSafely(this.canvas).then((locked) => {
+      if (!locked && this.mode !== "ready") {
+        this.shell.setStatus(
+          "Mouse capture was not granted. Select Resume walk to try again.",
+        );
+      }
+    });
   };
 
   private readonly onPointerLockChange = (): void => {
@@ -298,9 +349,7 @@ export class GameApp implements SimulationRuntime {
     this.input.setEnabled(locked);
     if (locked) {
       this.mode = "ready";
-      if (this.startOverlay) {
-        this.startOverlay.hidden = true;
-      }
+      this.shell.setWalking();
       this.canvas.focus();
       return;
     }
@@ -342,6 +391,29 @@ export class GameApp implements SimulationRuntime {
   private readonly onReducedMotionChange = (
     event: MediaQueryListEvent,
   ): void => {
-    this.player.setReducedMotion(event.matches);
+    this.player.setReducedMotion(this.settings.reducedMotion || event.matches);
   };
+
+  private readonly applySettings = (settings: GameSettings): void => {
+    this.settings = this.settingsStore.save(settings);
+    this.renderer.setFieldOfView(this.settings.fieldOfView);
+    this.player.setReducedMotion(
+      this.settings.reducedMotion || (this.mediaQuery?.matches ?? false),
+    );
+    this.audio.setMasterVolume(this.settings.masterVolume);
+    this.shell.setSettings(this.settings);
+    this.resizeFromContainer();
+  };
+}
+
+function resolveStorage(browserWindow: Window): SettingsStorage {
+  try {
+    return browserWindow.localStorage;
+  } catch {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+    };
+  }
 }

@@ -50,6 +50,11 @@ export class RendererSystem {
     this.pipeline.render();
   }
 
+  setFieldOfView(fieldOfView: number): void {
+    this.camera.fov = fieldOfView;
+    this.camera.updateProjectionMatrix();
+  }
+
   resize(width: number, height: number, pixelRatio: number): void {
     const safeWidth = Math.max(1, Math.round(width));
     const safeHeight = Math.max(1, Math.round(height));
