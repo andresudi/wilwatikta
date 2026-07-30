@@ -29,11 +29,14 @@ export interface GameSnapshot {
     zone: ZoneId;
     lod: "near" | "mid" | "far";
     position: { x: number; y: number; z: number };
+    facingRadians: number;
+    pairedWith: string | null;
   }>;
   crowd?: {
     active: number;
     reservations: number;
     duplicateReservations: number;
+    activePairs: number;
     nonWalking: number;
     playerYieldCount: number;
     updatesByLod: {

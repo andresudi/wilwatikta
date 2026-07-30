@@ -254,6 +254,7 @@ export class GameApp implements SimulationRuntime {
         duplicateReservations: this.crowdEnabled
           ? crowd.duplicateReservations
           : 0,
+        activePairs: this.crowdEnabled ? crowd.activePairCount : 0,
         nonWalking: this.crowdEnabled ? crowd.nonWalkingCount : 0,
         playerYieldCount: this.crowdEnabled ? crowd.playerYieldCount : 0,
         updatesByLod: this.crowdEnabled

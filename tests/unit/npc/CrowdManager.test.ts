@@ -67,6 +67,36 @@ describe("CrowdManager", () => {
       ).length,
     ).toBeGreaterThanOrEqual(4);
     expect(manager.debugSnapshot().duplicateReservations).toBe(0);
+    expect(manager.debugSnapshot().activePairCount).toBeGreaterThanOrEqual(1);
+    const paired = snapshots.filter((npc) => npc.pairedWith !== null);
+    expect(paired).toHaveLength(2);
+    expect(paired[0]!.pairedWith).toBe(paired[1]!.id);
+    expect(paired[1]!.pairedWith).toBe(paired[0]!.id);
+    manager.dispose();
+  });
+
+  it("honors authored anchor facing for stationary market actors", () => {
+    const manager = createManager(1365);
+    for (let frame = 0; frame < 180; frame += 1) {
+      manager.update(1 / 60, ZONE_POINTS.market);
+    }
+    const stationary = manager
+      .snapshotVisible()
+      .filter((npc) => npc.state.startsWith("acting"));
+    const paired = stationary.filter((npc) => npc.pairedWith !== null);
+
+    expect(stationary.length).toBeGreaterThanOrEqual(4);
+    expect(paired).toHaveLength(2);
+    expect(
+      Math.hypot(
+        paired[0]!.position.x - paired[1]!.position.x,
+        paired[0]!.position.z - paired[1]!.position.z,
+      ),
+    ).toBeCloseTo(1.6, 3);
+    expect(new Set(paired.map((npc) => npc.facingRadians)).size).toBe(2);
+    expect(
+      new Set(stationary.map((npc) => npc.facingRadians)).size,
+    ).toBeGreaterThanOrEqual(4);
     manager.dispose();
   });
 

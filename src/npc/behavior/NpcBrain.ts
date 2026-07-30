@@ -34,10 +34,13 @@ export interface NpcBrainOptions {
 export interface NpcBrainUpdate {
   readonly desiredVelocity: Vec3;
   readonly clip: NpcClip;
+  readonly facingRadians: number | null;
 }
 
 const ZERO_VELOCITY = { x: 0, y: 0, z: 0 } as const;
 const ARRIVAL_DISTANCE = 0.16;
+const ALIGNMENT_TOLERANCE = 0.035;
+const ALIGNMENT_TURN_RATE = Math.PI;
 
 export class NpcBrain {
   readonly id: string;
@@ -49,6 +52,8 @@ export class NpcBrain {
   private reservedAnchor: string | null = null;
   private readonly usedAnchors = new Set<string>();
   private readonly speed: number;
+  private pairedPartner: string | null = null;
+  private pairedDuration: number | null = null;
 
   constructor(private readonly options: NpcBrainOptions) {
     this.id = options.id;
@@ -69,6 +74,10 @@ export class NpcBrain {
     return this.currentStep.action;
   }
 
+  get currentStepIndex(): number {
+    return this.scheduleIndex;
+  }
+
   get currentClip(): NpcClip {
     if (this.state.type === "acting") {
       return this.state.clip;
@@ -81,6 +90,27 @@ export class NpcBrain {
 
   get reservedAnchorId(): string | null {
     return this.reservedAnchor;
+  }
+
+  get pairedWithId(): string | null {
+    return this.pairedPartner;
+  }
+
+  get isWaitingForPair(): boolean {
+    return (
+      this.currentStep.mode === "activity" &&
+      this.currentStep.anchorKinds.includes("converse") &&
+      this.reservedAnchor === null &&
+      (this.state.type === "entering" || this.state.type === "waiting")
+    );
+  }
+
+  get isPairedActivityComplete(): boolean {
+    return (
+      this.pairedPartner !== null &&
+      this.state.type === "acting" &&
+      this.state.remaining <= 0
+    );
   }
 
   get targetPosition(): Vec3 | null {
@@ -96,8 +126,31 @@ export class NpcBrain {
     return null;
   }
 
-  update(dtSeconds: number, position: Vec3): NpcBrainUpdate {
+  update(
+    dtSeconds: number,
+    position: Vec3,
+    facingRadians = 0,
+  ): NpcBrainUpdate {
     const dt = Math.max(0, Number.isFinite(dtSeconds) ? dtSeconds : 0);
+    if (
+      this.pairedPartner &&
+      this.options.anchors.pairFor(this.id) === null
+    ) {
+      this.reservedAnchor = null;
+      this.pairedPartner = null;
+      this.pairedDuration = null;
+      this.state = {
+        type: "waiting",
+        remaining: waitDuration(this.options.seed + this.scheduleIndex),
+      };
+      return {
+        desiredVelocity: ZERO_VELOCITY,
+        clip: this.currentClip,
+        facingRadians: null,
+      };
+    }
+
+    let requestedFacing: number | null = null;
     switch (this.state.type) {
       case "entering":
       case "leaving":
@@ -114,25 +167,48 @@ export class NpcBrain {
         break;
       case "aligning": {
         const anchorId = this.state.anchorId;
-        this.state = {
-          type: "acting",
-          anchorId,
-          clip: this.currentStep.clip,
-          remaining: this.activityDuration(anchorId),
-        };
-        break;
-      }
-      case "acting":
-        this.state.remaining -= dt;
-        if (this.state.remaining <= 0) {
-          this.completeCurrentStep(position);
+        const targetFacing =
+          this.options.anchors.definition(anchorId)?.facingRadians ??
+          facingRadians;
+        const difference = shortestAngle(facingRadians, targetFacing);
+        if (Math.abs(difference) <= ALIGNMENT_TOLERANCE) {
+          requestedFacing = normalizeAngle(targetFacing);
+          this.state = {
+            type: "acting",
+            anchorId,
+            clip: this.currentStep.clip,
+            remaining:
+              this.pairedDuration ?? this.activityDuration(anchorId),
+          };
+        } else {
+          const turn = clamp(
+            difference,
+            -ALIGNMENT_TURN_RATE * dt,
+            ALIGNMENT_TURN_RATE * dt,
+          );
+          requestedFacing = normalizeAngle(facingRadians + turn);
         }
         break;
+      }
+      case "acting": {
+        requestedFacing =
+          this.options.anchors.definition(this.state.anchorId)?.facingRadians ??
+          facingRadians;
+        this.state.remaining -= dt;
+        if (this.state.remaining <= 0) {
+          this.state.remaining = 0;
+          if (!this.pairedPartner) {
+            this.completeCurrentStep(position);
+          }
+        }
+        break;
+      }
     }
 
     return {
       desiredVelocity: this.desiredVelocity(position),
       clip: this.currentClip,
+      facingRadians: requestedFacing,
     };
   }
 
@@ -145,13 +221,43 @@ export class NpcBrain {
     if (!anchor) {
       return null;
     }
-    this.state = {
-      type: "acting",
-      anchorId: anchor,
-      clip: step.clip,
-      remaining: this.activityDuration(anchor),
-    };
+    this.state = { type: "aligning", anchorId: anchor };
     return this.options.anchors.definition(anchor)?.position ?? null;
+  }
+
+  acceptPairedReservation(
+    position: Vec3,
+    durationSeconds: number,
+    primeAtAnchor: boolean,
+  ): Vec3 | null {
+    const pair = this.options.anchors.pairFor(this.id);
+    if (!pair || !this.isWaitingForPair) {
+      return null;
+    }
+    const target = this.options.anchors.definition(pair.anchorId)?.position;
+    if (!target) {
+      return null;
+    }
+    this.reservedAnchor = pair.anchorId;
+    this.pairedPartner = pair.partnerNpcId;
+    this.pairedDuration = Math.max(0, durationSeconds);
+    this.usedAnchors.add(pair.anchorId);
+    if (primeAtAnchor) {
+      this.state = { type: "aligning", anchorId: pair.anchorId };
+    } else {
+      this.planPathToAnchor(position, pair.anchorId);
+    }
+    return target;
+  }
+
+  finishPairedActivity(position: Vec3): void {
+    if (!this.pairedPartner || !this.isPairedActivityComplete) {
+      return;
+    }
+    this.reservedAnchor = null;
+    this.pairedPartner = null;
+    this.pairedDuration = null;
+    this.completeCurrentStep(position);
   }
 
   interrupt(): void {
@@ -189,16 +295,7 @@ export class NpcBrain {
         };
         return;
       }
-      const target = this.options.anchors.definition(anchorId)!.position;
-      const graphPath = this.options.navGraph.findPath(
-        this.options.startNode,
-        this.options.activityNode,
-      );
-      this.state = {
-        type: "walking",
-        path: mergePath(position, graphPath, target),
-        waypoint: 1,
-      };
+      this.planPathToAnchor(position, anchorId);
       return;
     }
 
@@ -219,10 +316,13 @@ export class NpcBrain {
       this.role,
       step.anchorKinds,
     );
-    const fresh = compatible.filter(
+    const singleAnchors = compatible.filter(
+      (anchor) => anchor.definition.pairGroup === undefined,
+    );
+    const fresh = singleAnchors.filter(
       (anchor) => !this.usedAnchors.has(anchor.definition.id),
     );
-    const candidates = fresh.length > 0 ? fresh : compatible;
+    const candidates = fresh.length > 0 ? fresh : singleAnchors;
     for (const anchor of candidates) {
       if (this.options.anchors.reserve(anchor.definition.id, this.id)) {
         this.reservedAnchor = anchor.definition.id;
@@ -231,6 +331,19 @@ export class NpcBrain {
       }
     }
     return null;
+  }
+
+  private planPathToAnchor(position: Vec3, anchorId: string): void {
+    const target = this.options.anchors.definition(anchorId)!.position;
+    const graphPath = this.options.navGraph.findPath(
+      this.options.startNode,
+      this.options.activityNode,
+    );
+    this.state = {
+      type: "walking",
+      path: mergePath(position, graphPath, target),
+      waypoint: 1,
+    };
   }
 
   private advanceWaypoint(position: Vec3): void {
@@ -311,8 +424,10 @@ export class NpcBrain {
     if (!this.reservedAnchor) {
       return;
     }
-    this.options.anchors.release(this.reservedAnchor, this.id);
+    this.options.anchors.releaseAll(this.id);
     this.reservedAnchor = null;
+    this.pairedPartner = null;
+    this.pairedDuration = null;
   }
 }
 
@@ -348,6 +463,18 @@ function normalizeIndex(index: number, length: number): number {
 
 function planarDistance(left: Vec3, right: Vec3): number {
   return Math.hypot(right.x - left.x, right.z - left.z);
+}
+
+function shortestAngle(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+function normalizeAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.max(minimum, Math.min(maximum, value));
 }
 
 function waitDuration(seed: number): number {

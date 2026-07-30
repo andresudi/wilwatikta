@@ -6,7 +6,10 @@ import {
   type PurposefulAction,
 } from "../../../src/npc/behavior/roleSchedules";
 import type { NpcRole } from "../../../src/npc/NpcRole";
-import type { ActivityAnchorDefinition } from "../../../src/world/ActivityAnchorDefinition";
+import type {
+  ActivityAnchorDefinition,
+  ActivityKind,
+} from "../../../src/world/ActivityAnchorDefinition";
 import { NavGraph } from "../../../src/world/navigation/NavGraph";
 
 const EXPECTED_ROUTINES: Record<NpcRole, readonly PurposefulAction[]> = {
@@ -69,12 +72,17 @@ describe("NpcBrain", () => {
       anchorId: "stall-a",
     });
 
-    brain.update(0.1, { x: 4, y: 0, z: 0 });
+    let facing = 0;
+    for (let frame = 0; frame < 30 && brain.state.type !== "acting"; frame += 1) {
+      const update = brain.update(0.1, { x: 4, y: 0, z: 0 }, facing);
+      facing = update.facingRadians ?? facing;
+    }
     expect(brain.state).toMatchObject({
       type: "acting",
       anchorId: "stall-a",
       clip: "browse",
     });
+    expect(angularDistance(facing, Math.PI)).toBeLessThanOrEqual(0.035);
     expect(registry.occupants("stall-a")).toEqual(["buyer-1"]);
 
     brain.update(20, { x: 4, y: 0, z: 0 });
@@ -134,13 +142,161 @@ describe("NpcBrain", () => {
     const brain = createBrain(registry);
 
     expect(brain.primeAtActivity()).toEqual({ x: 4, y: 0, z: 0 });
-    brain.update(25, { x: 4, y: 0, z: 0 });
+    const aligned = brain.update(25, { x: 4, y: 0, z: 0 });
+    brain.update(0, { x: 4, y: 0, z: 0 }, aligned.facingRadians!);
 
     expect(brain.state).toMatchObject({
       type: "acting",
       anchorId: "stall-a",
     });
   });
+
+  it("takes the shortest bounded turn across the ±π seam and only acts when aligned", () => {
+    const definition = browseAnchor("stall-a", 4);
+    definition.facingRadians = -Math.PI + 0.04;
+    const registry = new AnchorRegistry([definition]);
+    const brain = createBrain(registry);
+    const position = { x: 4, y: 0, z: 0 };
+    let facing = Math.PI - 0.04;
+
+    expect(brain.primeAtActivity()).toEqual(position);
+    expect(brain.state.type).toBe("aligning");
+
+    const first = brain.update(0.01, position, facing);
+    expect(brain.state.type).toBe("aligning");
+    expect(first.facingRadians).not.toBeNull();
+    expect(angularDistance(first.facingRadians!, definition.facingRadians)).toBeLessThan(
+      angularDistance(facing, definition.facingRadians),
+    );
+    expect(angularDistance(facing, first.facingRadians!)).toBeLessThanOrEqual(
+      Math.PI * 0.01 + 1e-6,
+    );
+
+    for (let frame = 0; frame < 20 && brain.state.type !== "acting"; frame += 1) {
+      const update = brain.update(0.01, position, facing);
+      facing = update.facingRadians ?? facing;
+    }
+    expect(brain.state.type).toBe("acting");
+    expect(angularDistance(facing, definition.facingRadians)).toBeLessThanOrEqual(
+      0.035,
+    );
+  });
+
+  it.each(["interrupt", "schedule-change", "despawn"] as const)(
+    "atomically releases both live conversation actors on %s and leaves the partner safe",
+    (ending) => {
+      const registry = new AnchorRegistry([
+        conversationAnchor("conversation-a", -1, Math.PI / 2),
+        conversationAnchor("conversation-b", 1, -Math.PI / 2),
+      ]);
+      const farmer = createRoleBrain("farmer", registry, 2);
+      const resident = createRoleBrain("resident", registry, 1);
+      expect(
+        registry.reservePair(
+          { anchorId: "conversation-a", npcId: farmer.id },
+          { anchorId: "conversation-b", npcId: resident.id },
+        ),
+      ).toBe(true);
+      expect(
+        farmer.acceptPairedReservation(
+          { x: -1, y: 0, z: 0 },
+          7,
+          true,
+        ),
+      ).not.toBeNull();
+      expect(
+        resident.acceptPairedReservation(
+          { x: 1, y: 0, z: 0 },
+          7,
+          true,
+        ),
+      ).not.toBeNull();
+
+      farmer.update(0, { x: -1, y: 0, z: 0 }, Math.PI / 2);
+      resident.update(0, { x: 1, y: 0, z: 0 }, -Math.PI / 2);
+      expect(farmer.state).toMatchObject({ type: "acting", remaining: 7 });
+      expect(resident.state).toMatchObject({ type: "acting", remaining: 7 });
+      expect(farmer.pairedWithId).toBe(resident.id);
+      expect(resident.pairedWithId).toBe(farmer.id);
+      expect(registry.activePairCount).toBe(1);
+
+      if (ending === "interrupt") {
+        farmer.interrupt();
+      } else if (ending === "schedule-change") {
+        farmer.setSchedule(createRoleSchedule("farmer", 99));
+      } else {
+        farmer.dispose();
+      }
+
+      expect(registry.activePairCount).toBe(0);
+      expect(registry.reservationCount).toBe(0);
+      resident.update(0.1, { x: 1, y: 0, z: 0 }, -Math.PI / 2);
+      expect(resident.pairedWithId).toBeNull();
+      expect(resident.state.type).toBe("waiting");
+    },
+  );
+
+  it("waits safely without a partial reservation when a conversation pair is unavailable", () => {
+    const registry = new AnchorRegistry([
+      conversationAnchor("conversation-a", -1, Math.PI / 2),
+      conversationAnchor("conversation-b", 1, -Math.PI / 2),
+    ]);
+    expect(registry.reserve("conversation-b", "resident-busy")).toBe(true);
+    const farmer = createRoleBrain("farmer", registry, 2);
+
+    farmer.update(0.1, { x: 0, y: 0, z: 0 });
+
+    expect(farmer.state.type).toBe("waiting");
+    expect(farmer.reservedAnchorId).toBeNull();
+    expect(farmer.pairedWithId).toBeNull();
+    expect(registry.occupants("conversation-a")).toEqual([]);
+    expect(registry.occupants("conversation-b")).toEqual(["resident-busy"]);
+  });
+});
+
+describe("live role routines", () => {
+  it.each(Object.entries(EXPECTED_ROUTINES) as [NpcRole, PurposefulAction[]][])(
+    "drives %s through every authored transition, release, and deterministic replan",
+    (role, expected) => {
+      const registry = new AnchorRegistry(runtimeTestAnchors());
+      const brain = createRoleBrain(role, registry, 0);
+      const observed = [brain.currentAction];
+      let position = { x: 0, y: 0, z: 0 };
+      let facing = 0;
+      let sawReservation = false;
+      let sawRelease = false;
+      let previousStepIndex = brain.currentStepIndex;
+
+      for (let tick = 0; tick < 400 && observed.length <= expected.length; tick += 1) {
+        if (brain.state.type === "walking" && brain.targetPosition) {
+          position = { ...brain.targetPosition };
+        }
+        const dt =
+          brain.state.type === "acting" || brain.state.type === "waiting"
+            ? 100
+            : brain.state.type === "aligning"
+              ? 1
+              : 0.1;
+        const update = brain.update(dt, position, facing);
+        facing = update.facingRadians ?? facing;
+        if (registry.reservationCount > 0) {
+          sawReservation = true;
+        } else if (sawReservation) {
+          sawRelease = true;
+        }
+        if (brain.currentStepIndex !== previousStepIndex) {
+          observed.push(brain.currentAction as PurposefulAction);
+          previousStepIndex = brain.currentStepIndex;
+        }
+      }
+
+      expect(observed.slice(0, expected.length)).toEqual(expected);
+      expect(observed[expected.length]).toBe(expected[0]);
+      expect(sawReservation).toBe(true);
+      expect(sawRelease).toBe(true);
+      expect(brain.currentAction).not.toBe("wander");
+    },
+  );
 });
 
 function createBrain(registry: AnchorRegistry): NpcBrain {
@@ -164,6 +320,30 @@ function createBrain(registry: AnchorRegistry): NpcBrain {
   });
 }
 
+function createRoleBrain(
+  role: NpcRole,
+  registry: AnchorRegistry,
+  startAtStep: number,
+): NpcBrain {
+  return new NpcBrain({
+    id: `${role}-runtime`,
+    role,
+    seed: 1365,
+    schedule: createRoleSchedule(role, 1365),
+    anchors: registry,
+    navGraph: new NavGraph(
+      [
+        { id: "entry", position: { x: 0, y: 0, z: 0 } },
+        { id: "activity", position: { x: 1, y: 0, z: 0 } },
+      ],
+      [{ from: "entry", to: "activity" }],
+    ),
+    startNode: "entry",
+    activityNode: "activity",
+    startAtStep,
+  });
+}
+
 function browseAnchor(id: string, x: number): ActivityAnchorDefinition {
   return {
     id,
@@ -174,4 +354,48 @@ function browseAnchor(id: string, x: number): ActivityAnchorDefinition {
     allowedRoles: ["buyer", "traveler"],
     durationSeconds: [4, 4],
   };
+}
+
+function conversationAnchor(
+  id: string,
+  x: number,
+  facingRadians: number,
+): ActivityAnchorDefinition {
+  return {
+    id,
+    kind: "converse",
+    position: { x, y: 0, z: 0 },
+    facingRadians,
+    capacity: 1,
+    allowedRoles: ["farmer", "resident"],
+    durationSeconds: [7, 7],
+    pairGroup: "conversation",
+  };
+}
+
+function runtimeTestAnchors(): readonly ActivityAnchorDefinition[] {
+  const kinds: readonly ActivityKind[] = [
+    "sell",
+    "browse",
+    "unload",
+    "craft",
+    "rest",
+    "watch",
+    "fetch-water",
+    "converse",
+  ];
+  const roles = Object.keys(EXPECTED_ROUTINES) as NpcRole[];
+  return kinds.map((kind, index) => ({
+    id: `${kind}-runtime`,
+    kind,
+    position: { x: 2 + index, y: 0, z: index % 2 },
+    facingRadians: -Math.PI + index * 0.43,
+    capacity: roles.length,
+    allowedRoles: roles,
+    durationSeconds: [1, 1],
+  }));
+}
+
+function angularDistance(left: number, right: number): number {
+  return Math.abs(Math.atan2(Math.sin(right - left), Math.cos(right - left)));
 }

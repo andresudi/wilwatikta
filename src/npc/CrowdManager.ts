@@ -42,6 +42,8 @@ export interface CrowdNpcSnapshot {
   zone: ZoneId;
   lod: NpcLod;
   position: Vec3;
+  facingRadians: number;
+  pairedWith: string | null;
 }
 
 export interface CrowdDebugSnapshot {
@@ -49,6 +51,7 @@ export interface CrowdDebugSnapshot {
   activeCount: number;
   reservationCount: number;
   duplicateReservations: number;
+  activePairCount: number;
   nonWalkingCount: number;
   playerYieldCount: number;
   updatesByLod: Record<NpcLod, number>;
@@ -202,6 +205,7 @@ export class CrowdManager {
     this.lastPlayerPosition.y = playerPosition.y;
     this.lastPlayerPosition.z = playerPosition.z;
     this.updatesByLod = { near: 0, mid: 0, far: 0 };
+    this.coordinateConversationPairs(false);
 
     for (const npc of this.npcs) {
       const playerDistance = planarDistance(npc.position, playerPosition);
@@ -220,6 +224,7 @@ export class CrowdManager {
       this.updatesByLod[lod] += 1;
       this.updateNpc(npc, elapsed, playerPosition);
     }
+    this.completeConversationPairs();
   }
 
   snapshotVisible(): CrowdNpcSnapshot[] {
@@ -238,6 +243,8 @@ export class CrowdManager {
           y: round(npc.position.y),
           z: round(npc.position.z),
         },
+        facingRadians: round(npc.container.rotation.y),
+        pairedWith: npc.brain.pairedWithId,
       }))
       .sort((left, right) => left.id.localeCompare(right.id));
   }
@@ -248,6 +255,7 @@ export class CrowdManager {
       activeCount: this.npcs.length,
       reservationCount: this.registry.reservationCount,
       duplicateReservations: this.registry.overCapacityCount,
+      activePairCount: this.registry.activePairCount,
       nonWalkingCount: this.npcs.filter(
         (npc) => npc.brain.state.type !== "walking",
       ).length,
@@ -281,6 +289,17 @@ export class CrowdManager {
       this.npcs.push(
         this.createNpc(zone, roles[index]!, index, stagingCenter),
       );
+    }
+    this.coordinateConversationPairs(true);
+    for (let index = 0; index < Math.min(8, this.npcs.length); index += 1) {
+      const npc = this.npcs[index]!;
+      if (npc.brain.reservedAnchorId) {
+        continue;
+      }
+      const primedPosition = npc.brain.primeAtActivity();
+      if (primedPosition) {
+        placeNpcAt(npc, primedPosition, this.terrain);
+      }
     }
     applyInitialSpacing(this.npcs);
   }
@@ -324,16 +343,7 @@ export class CrowdManager {
     this.root.add(container);
 
     const spawn = spawnPosition(center, index, this.terrain);
-    const primedPosition = index < Math.min(8, POPULATION_TARGETS[zone])
-      ? brain.primeAtActivity()
-      : null;
-    const position = primedPosition
-      ? {
-          x: primedPosition.x,
-          y: this.terrain.heightAt(primedPosition.x, primedPosition.z),
-          z: primedPosition.z,
-        }
-      : spawn;
+    const position = spawn;
     container.position.set(position.x, position.y, position.z);
     const velocity = { x: 0, y: 0, z: 0 };
     const npc = {
@@ -372,7 +382,11 @@ export class CrowdManager {
     elapsed: number,
     playerPosition: Vec3,
   ): void {
-    const brainUpdate = npc.brain.update(elapsed, npc.position);
+    const brainUpdate = npc.brain.update(
+      elapsed,
+      npc.position,
+      npc.container.rotation.y,
+    );
     this.neighborBuffer.length = 0;
     for (const neighbor of this.npcs) {
       if (
@@ -410,7 +424,9 @@ export class CrowdManager {
     npc.distanceTraveled += moved;
     npc.actionTime += elapsed;
     npc.container.position.set(npc.position.x, npc.position.y, npc.position.z);
-    if (Math.hypot(avoidance.x, avoidance.z) > 0.01) {
+    if (brainUpdate.facingRadians !== null) {
+      npc.container.rotation.y = brainUpdate.facingRadians;
+    } else if (Math.hypot(avoidance.x, avoidance.z) > 0.01) {
       npc.container.rotation.y = Math.atan2(avoidance.x, avoidance.z);
     }
 
@@ -441,6 +457,115 @@ export class CrowdManager {
     }
     this.npcs.length = 0;
     this.registry.releaseUnusedBy(new Set());
+  }
+
+  private coordinateConversationPairs(primeAtAnchor: boolean): void {
+    const candidates = this.npcs
+      .filter((npc) => npc.brain.isWaitingForPair)
+      .sort((left, right) => left.id.localeCompare(right.id));
+    const paired = new Set<string>();
+
+    for (let firstIndex = 0; firstIndex < candidates.length; firstIndex += 1) {
+      const first = candidates[firstIndex]!;
+      if (paired.has(first.id)) continue;
+      for (
+        let secondIndex = firstIndex + 1;
+        secondIndex < candidates.length;
+        secondIndex += 1
+      ) {
+        const second = candidates[secondIndex]!;
+        if (paired.has(second.id)) continue;
+        const reservation = this.findPairReservation(first, second);
+        if (!reservation) continue;
+        const [firstAnchor, secondAnchor] = reservation;
+        if (
+          !this.registry.reservePair(
+            { anchorId: firstAnchor.id, npcId: first.id },
+            { anchorId: secondAnchor.id, npcId: second.id },
+          )
+        ) {
+          continue;
+        }
+        const duration = sharedPairDuration(firstAnchor, secondAnchor);
+        const firstTarget = first.brain.acceptPairedReservation(
+          first.position,
+          duration,
+          primeAtAnchor,
+        );
+        const secondTarget = second.brain.acceptPairedReservation(
+          second.position,
+          duration,
+          primeAtAnchor,
+        );
+        if (!firstTarget || !secondTarget) {
+          this.registry.releaseAll(first.id);
+          first.brain.interrupt();
+          second.brain.interrupt();
+          continue;
+        }
+        if (primeAtAnchor) {
+          placeNpcAt(first, firstTarget, this.terrain);
+          placeNpcAt(second, secondTarget, this.terrain);
+        }
+        paired.add(first.id);
+        paired.add(second.id);
+        break;
+      }
+    }
+  }
+
+  private findPairReservation(
+    first: CrowdNpc,
+    second: CrowdNpc,
+  ): readonly [ActivityAnchorDefinition, ActivityAnchorDefinition] | null {
+    const firstAnchors = this.registry
+      .compatible(first.role, ["converse"])
+      .map((anchor) => anchor.definition)
+      .filter(
+        (anchor) =>
+          anchor.pairGroup !== undefined &&
+          this.registry.occupants(anchor.id).length < anchor.capacity,
+      );
+    const secondAnchors = this.registry
+      .compatible(second.role, ["converse"])
+      .map((anchor) => anchor.definition)
+      .filter(
+        (anchor) =>
+          anchor.pairGroup !== undefined &&
+          this.registry.occupants(anchor.id).length < anchor.capacity,
+      );
+    for (const firstAnchor of firstAnchors) {
+      for (const secondAnchor of secondAnchors) {
+        if (
+          firstAnchor.id !== secondAnchor.id &&
+          firstAnchor.pairGroup === secondAnchor.pairGroup
+        ) {
+          return [firstAnchor, secondAnchor];
+        }
+      }
+    }
+    return null;
+  }
+
+  private completeConversationPairs(): void {
+    const byId = new Map(this.npcs.map((npc) => [npc.id, npc]));
+    for (const first of [...this.npcs].sort((left, right) =>
+      left.id.localeCompare(right.id),
+    )) {
+      const partnerId = first.brain.pairedWithId;
+      if (!partnerId || first.id.localeCompare(partnerId) >= 0) continue;
+      const second = byId.get(partnerId);
+      if (
+        !second ||
+        !first.brain.isPairedActivityComplete ||
+        !second.brain.isPairedActivityComplete
+      ) {
+        continue;
+      }
+      this.registry.releaseAll(first.id);
+      first.brain.finishPairedActivity(first.position);
+      second.brain.finishPairedActivity(second.position);
+    }
   }
 }
 
@@ -494,17 +619,26 @@ function createRuntimeAnchors(
     const angle =
       (index % 8) * (Math.PI / 4) + ring * 0.19 + seededUnit(hashZone(zone), index);
     const radius = 5.4 + ring * 4.2;
-    const x = center.x + Math.cos(angle) * radius;
-    const z = center.z + Math.sin(angle) * radius;
+    const pairedConversation = kind === "converse" && ring < 2;
+    const x = pairedConversation
+      ? center.x + 4.5 + (ring === 0 ? -0.8 : 0.8)
+      : center.x + Math.cos(angle) * radius;
+    const z = pairedConversation
+      ? center.z + 4
+      : center.z + Math.sin(angle) * radius;
     anchors.push({
       id: `${zone}-routine-${kind}-${ring + 1}`,
       kind,
       position: { x, y: terrain.heightAt(x, z), z },
-      facingRadians: Math.atan2(center.x - x, center.z - z),
+      facingRadians: pairedConversation
+        ? ring === 0
+          ? Math.PI / 2
+          : -Math.PI / 2
+        : Math.atan2(center.x - x, center.z - z),
       capacity: 1,
       allowedRoles: ROLE_ORDER,
       durationSeconds: zone === "market" ? [30, 42] : [8, 20],
-      pairGroup: kind === "converse" ? `${zone}-conversation` : undefined,
+      pairGroup: pairedConversation ? `${zone}-conversation-1` : undefined,
     });
   }
   return anchors;
@@ -588,6 +722,35 @@ function spawnPosition(
   const x = center.x - 8 + column * 3.4 + (row % 2) * 0.7;
   const z = center.z + 10 - row * 4.2;
   return { x, y: terrain.heightAt(x, z), z };
+}
+
+function placeNpcAt(
+  npc: CrowdNpc,
+  target: Vec3,
+  terrain: CrowdTerrain,
+): void {
+  npc.position.x = target.x;
+  npc.position.y = terrain.heightAt(target.x, target.z);
+  npc.position.z = target.z;
+  npc.container.position.set(npc.position.x, npc.position.y, npc.position.z);
+}
+
+function sharedPairDuration(
+  first: ActivityAnchorDefinition,
+  second: ActivityAnchorDefinition,
+): number {
+  const minimum = Math.max(
+    first.durationSeconds?.[0] ?? 0,
+    second.durationSeconds?.[0] ?? 0,
+  );
+  const maximum = Math.min(
+    first.durationSeconds?.[1] ?? minimum,
+    second.durationSeconds?.[1] ?? minimum,
+  );
+  return maximum >= minimum ? minimum : Math.min(
+    first.durationSeconds?.[1] ?? minimum,
+    second.durationSeconds?.[1] ?? minimum,
+  );
 }
 
 function applyInitialSpacing(npcs: readonly CrowdNpc[]): void {
