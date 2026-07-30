@@ -103,3 +103,11 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
 - Exact-source browser matrix: fresh original-size captures under `output/web-game/task-05/review-final/` cover all five named scenarios. Every state is `ready`, grounded, seed `1365`, fallback `false`, time `16.25`, and in its expected zone, with no `errors-*.json`. Paddies retains a centered dike, dense rice, faint village/market forms, and no exposed gate/petirtaan; village, market, gate, and petirtaan all remain readable.
 - Focused verification before the final full run: `WorldDetail.test.ts` and `MarketFraming.test.ts` pass 4/4 tests.
 - Final verification: full Vitest passes 14 files / 57 tests; `tsc --noEmit` and Vite production build pass; `git diff --check` passes. The existing bundle-size advisory remains for the 589.28 kB minified application chunk.
+
+## Task 5 review fix round 2
+
+- Acceptance artifact only: no product code changed. A real bundled-client run against unchanged commit `5e381e4` recaptured `market-peak` directly into the canonical `output/web-game/task-05/final/market-peak/` directory after 12 deterministic empty frames.
+- The canonical PNG now has SHA-256 `b6655be28dcb5744c045023a6e9f029a1739e649081f185ddaf2bfbdbdb40e12`, exactly matching the accepted review-final render and replacing the rejected `964c4648...` artifact.
+- Canonical state is `ready`, scenario `market-peak`, zone `market`, grounded at the authored spawn, seed `1365`, fallback `false`, time `16.25`, with `living market` visible, 206 draw calls / 34,443 triangles, and no `errors-0.json`.
+- The canonical original-size screenshot was opened after recapture. The former red strip is visibly grounded by two posts and its counter and reads as part of the near stall cluster.
+- Acceptance smoke verification: `MarketFraming.test.ts` passes 1/1, `tsc --noEmit` passes, and staged `git diff --check` passes.
