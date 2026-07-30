@@ -23,6 +23,8 @@ import {
 } from "./player/PlayerCollision";
 import { resolveScenario, type ResolvedScenario } from "./harness/ScenarioRegistry";
 import {
+  WORLD_NAV_EDGES,
+  WORLD_NAV_NODES,
   WORLD_ROUTE_ZONE_POINTS,
   WORLD_ZONES,
   visibleLandmarksAt,
@@ -32,6 +34,8 @@ import {
   buildWilwatiktaWorld,
   type WilwatiktaWorldBuild,
 } from "./world/buildWilwatiktaWorld";
+import { CrowdManager } from "./npc/CrowdManager";
+import { NavGraph } from "./world/navigation/NavGraph";
 
 const coordinateSystem = "right-handed metres: +x east, +y up, -z north" as const;
 const LOOK_SENSITIVITY = 0.002;
@@ -45,6 +49,8 @@ export class GameApp implements SimulationRuntime {
   private readonly terrain: TerrainField;
   private readonly environment: SceneEnvironment;
   private readonly world: WilwatiktaWorldBuild;
+  private readonly crowd: CrowdManager;
+  private readonly crowdEnabled: boolean;
   private readonly zoneTracker = new ZoneTracker(
     WORLD_ZONES,
     WORLD_ROUTE_ZONE_POINTS,
@@ -78,6 +84,14 @@ export class GameApp implements SimulationRuntime {
         this.scenario.developmentCharacterLineup,
     });
     this.renderer.scene.add(this.world.root);
+    this.crowd = new CrowdManager({
+      scene: this.renderer.scene,
+      terrain: this.terrain,
+      anchors: this.world.anchors,
+      navGraph: new NavGraph(WORLD_NAV_NODES, WORLD_NAV_EDGES),
+      seed: this.scenario.seed,
+    });
+    this.crowdEnabled = !this.scenario.developmentCharacterLineup;
     const reducedMotion =
       browserWindow.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
       false;
@@ -100,6 +114,9 @@ export class GameApp implements SimulationRuntime {
       this.scenario.spawn.pitchRadians,
     );
     this.world.updateDetail(this.player.position);
+    if (this.crowdEnabled) {
+      this.crowd.update(0, this.player.position);
+    }
     this.input = new InputState(browserWindow, browserDocument, {
       pointerLockTarget: canvas,
       onLook: (movementX, movementY) => {
@@ -159,6 +176,9 @@ export class GameApp implements SimulationRuntime {
     if (this.mode === "ready") {
       this.player.update(dtSeconds, this.input.snapshot());
       this.world.updateDetail(this.player.position);
+      if (this.crowdEnabled) {
+        this.crowd.update(dtSeconds, this.player.position);
+      }
       this.syncCamera();
     }
   }
@@ -193,6 +213,7 @@ export class GameApp implements SimulationRuntime {
       "change",
       this.onReducedMotionChange,
     );
+    this.crowd.dispose();
     this.renderer.dispose();
   }
 
@@ -204,6 +225,7 @@ export class GameApp implements SimulationRuntime {
     );
     const stats = this.renderer.stats();
     const zone = this.zoneTracker.zoneAt(this.player.position);
+    const crowd = this.crowd.debugSnapshot();
 
     return {
       coordinateSystem,
@@ -225,7 +247,19 @@ export class GameApp implements SimulationRuntime {
         windStrength: Number(wind.strength.toFixed(3)),
         visibleLandmarks: visibleLandmarksAt(this.player.position),
       },
-      npcs: [],
+      npcs: this.crowdEnabled ? this.crowd.snapshotVisible() : [],
+      crowd: {
+        active: this.crowdEnabled ? crowd.activeCount : 0,
+        reservations: this.crowdEnabled ? crowd.reservationCount : 0,
+        duplicateReservations: this.crowdEnabled
+          ? crowd.duplicateReservations
+          : 0,
+        nonWalking: this.crowdEnabled ? crowd.nonWalkingCount : 0,
+        playerYieldCount: this.crowdEnabled ? crowd.playerYieldCount : 0,
+        updatesByLod: this.crowdEnabled
+          ? crowd.updatesByLod
+          : { near: 0, mid: 0, far: 0 },
+      },
       performance: {
         fps: 60,
         drawCalls: stats.drawCalls,

@@ -30,6 +30,18 @@ export interface GameSnapshot {
     lod: "near" | "mid" | "far";
     position: { x: number; y: number; z: number };
   }>;
+  crowd?: {
+    active: number;
+    reservations: number;
+    duplicateReservations: number;
+    nonWalking: number;
+    playerYieldCount: number;
+    updatesByLod: {
+      near: number;
+      mid: number;
+      far: number;
+    };
+  };
   performance: { fps: number; drawCalls: number; triangles: number };
   error?: { code: string; message: string };
 }
