@@ -1,4 +1,11 @@
-import { Box3, Group, Sprite } from "three";
+import {
+  Box3,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Sprite,
+  Vector3,
+} from "three";
 import { describe, expect, it } from "vitest";
 import {
   LANDMARKS,
@@ -22,6 +29,7 @@ import { PlayerCollision } from "../../../src/player/PlayerCollision";
 import { TerrainField } from "../../../src/world/terrain/TerrainField";
 import { ZoneTracker } from "../../../src/world/zones/ZoneTracker";
 import { buildWilwatiktaWorld } from "../../../src/world/buildWilwatiktaWorld";
+import { DEFAULT_GAME_SETTINGS } from "../../../src/engine/settings/GameSettings";
 
 describe("WORLD_ROUTE", () => {
   it("forms a closed 8-12 minute route at normal walking speed", () => {
@@ -132,8 +140,29 @@ describe("typed world definitions", () => {
       const alignment =
         (forward.x * targetDirection.x + forward.z * targetDirection.z) /
         targetLength;
-      expect(alignment).toBeGreaterThan(0.96);
+      expect(alignment).toBeGreaterThan(
+        spawn.id === "paddies" ? 0.74 : 0.96,
+      );
     }
+  });
+
+  it("frames the close east paddy bank while keeping the northbound route on screen", () => {
+    const spawn = SPAWNS.paddies;
+    expect(spawn.position).toEqual({ x: 0, y: 0, z: 68 });
+    expect(spawn.yawRadians).toBeGreaterThanOrEqual(-0.8);
+    expect(spawn.yawRadians).toBeLessThanOrEqual(-0.6);
+
+    const verticalFov = DEFAULT_GAME_SETTINGS.fieldOfView * (Math.PI / 180);
+    const horizontalHalfFov = Math.atan(
+      Math.tan(verticalFov / 2) * (16 / 9),
+    );
+    const routeBearing = Math.atan2(
+      -(WORLD_ROUTE[0]!.x - spawn.position.x),
+      -(WORLD_ROUTE[0]!.z - spawn.position.z),
+    );
+    expect(Math.abs(routeBearing - spawn.yawRadians)).toBeLessThan(
+      horizontalHalfFov,
+    );
   });
 
   it("reports landmarks from actual proximity without exposing later destinations", () => {
@@ -160,6 +189,43 @@ describe("typed world definitions", () => {
 });
 
 describe("procedural landmark factories", () => {
+  it("grounds the split gate with a batched masonry hierarchy while keeping the route passage open", () => {
+    const gate = buildSplitGate({ x: 0, y: 0, z: 0 });
+    const objectNames = new Set<string>();
+    gate.root.traverse((object) => objectNames.add(object.name));
+
+    expect(objectNames).toContain("split-gate-light-masonry");
+    expect(objectNames).toContain("split-gate-dark-masonry");
+    expect(objectNames).toContain("split-gate-passage-paving");
+
+    const bounds = new Box3().setFromObject(gate.root);
+    expect(bounds.max.x - bounds.min.x).toBeGreaterThanOrEqual(31);
+    expect(bounds.max.z - bounds.min.z).toBeGreaterThanOrEqual(20);
+
+    const passageBlocked = gate.colliders.some(
+      (collider) =>
+        collider.maxY > 0.3 &&
+        collider.minX < 3.1 &&
+        collider.maxX > -3.1,
+    );
+    expect(passageBlocked).toBe(false);
+  });
+
+  it("gives the petirtaan a batched principal-spout hierarchy above its enclosed water", () => {
+    const petirtaan = buildPetirtaan({ x: 0, y: 0, z: 0 });
+    const objectNames = new Set<string>();
+    petirtaan.root.traverse((object) => objectNames.add(object.name));
+
+    expect(objectNames).toContain("petirtaan-brick-masonry");
+    expect(objectNames).toContain("petirtaan-dark-brick-caps");
+    expect(objectNames).toContain("petirtaan-stone-details");
+    expect(objectNames).toContain("enclosed-sanctuary-water");
+
+    const bounds = new Box3().setFromObject(petirtaan.root);
+    expect(bounds.max.y).toBeGreaterThanOrEqual(4);
+    expect(bounds.max.x - bounds.min.x).toBeGreaterThanOrEqual(18);
+  });
+
   it("returns volumetric project-owned builds with legal activity anchors", () => {
     const builds = [
       buildVillageHouses({ x: 0, y: 0, z: 0 }),
@@ -220,5 +286,33 @@ describe("procedural landmark factories", () => {
     }
     expect(world.colliders.length).toBeGreaterThan(30);
     expect(world.anchors.length).toBeGreaterThan(25);
+  });
+
+  it("batches historically plausible market surface wear without adding colliders", () => {
+    const world = buildWilwatiktaWorld(new TerrainField(1365), 1365);
+    const packedEarth = world.root.getObjectByName(
+      "market-packed-earth-wear",
+    );
+
+    expect(packedEarth).toBeInstanceOf(InstancedMesh);
+    if (!(packedEarth instanceof InstancedMesh)) {
+      return;
+    }
+    expect(packedEarth.count).toBeLessThanOrEqual(12);
+
+    const translation = new Vector3();
+    const matrix = new Matrix4();
+    const positions: Vector3[] = [];
+    for (let index = 0; index < packedEarth.count; index += 1) {
+      packedEarth.getMatrixAt(index, matrix);
+      positions.push(translation.setFromMatrixPosition(matrix).clone());
+    }
+    expect(
+      positions.filter(
+        (position) =>
+          Math.hypot(position.x - 132, position.z + 258) < 38,
+      ).length,
+    ).toBeGreaterThanOrEqual(8);
+    expect(packedEarth.userData.nonColliding).toBe(true);
   });
 });

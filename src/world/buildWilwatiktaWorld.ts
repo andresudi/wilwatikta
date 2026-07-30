@@ -1,10 +1,12 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   Group,
   IcosahedronGeometry,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -33,6 +35,7 @@ export interface WilwatiktaWorldBuild {
   colliders: readonly BoxCollider[];
   anchors: readonly ActivityAnchorDefinition[];
   updateDetail(viewerPosition: Vec3): void;
+  updateAtmosphere(timeSeconds: number, windStrength: number): void;
 }
 
 export interface WilwatiktaWorldBuildOptions {
@@ -49,6 +52,11 @@ const earthMaterial = new MeshStandardMaterial({
 });
 const branchMaterial = new MeshStandardMaterial({
   color: "#a77a4c",
+  roughness: 1,
+  flatShading: true,
+});
+const packedEarthMaterial = new MeshStandardMaterial({
+  color: "#746d53",
   roughness: 1,
   flatShading: true,
 });
@@ -69,10 +77,13 @@ export function buildWilwatiktaWorld(
   root.name = "wilwatikta-seamless-world";
   const colliders: BoxCollider[] = [];
   const anchors: ActivityAnchorDefinition[] = [];
+  const bambooWind = createWindUniforms();
+  const broadleafWind = createWindUniforms();
 
   root.add(createWorldTerrain(terrain));
   root.add(createPathRibbon("closed-raised-dike-route", WORLD_ROUTE, terrain, 3.5));
   root.add(createOptionalBranches(terrain));
+  root.add(createMarketSurfaceHierarchy(terrain));
 
   const irrigation = createPaddyIrrigation(terrain);
   root.add(irrigation.root);
@@ -94,9 +105,11 @@ export function buildWilwatiktaWorld(
     anchors.push(...landmark.anchors);
   }
 
-  const bamboo = createBambooChunks(terrain, seed);
+  const bamboo = createBambooChunks(terrain, seed, bambooWind);
   root.add(bamboo.root);
-  root.add(createNaturalBoundaryVegetation(terrain, seed + 819));
+  root.add(
+    createNaturalBoundaryVegetation(terrain, seed + 819, broadleafWind),
+  );
   colliders.push(...createWorldBoundaryColliders());
 
   return {
@@ -118,7 +131,79 @@ export function buildWilwatiktaWorld(
         chunk.proxy.visible = useProxy;
       }
     },
+    updateAtmosphere(timeSeconds: number, windStrength: number): void {
+      const safeTime = Number.isFinite(timeSeconds) ? timeSeconds : 0;
+      const safeStrength = Number.isFinite(windStrength)
+        ? Math.min(1, Math.max(0, windStrength))
+        : 0;
+      bambooWind.time.value = safeTime;
+      bambooWind.strength.value = safeStrength;
+      broadleafWind.time.value = safeTime;
+      broadleafWind.strength.value = safeStrength;
+    },
   };
+}
+
+interface SurfacePatch {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  yaw?: number;
+}
+
+function createMarketSurfaceHierarchy(terrain: TerrainField): InstancedMesh {
+  const marketWear: readonly SurfacePatch[] = [
+    { x: 108, z: -242, width: 2.3, depth: 1.8, yaw: 2.04 },
+    { x: 116, z: -248, width: 2.8, depth: 2.1, yaw: 2.35 },
+    { x: 125, z: -253, width: 2.5, depth: 1.9, yaw: 2.12 },
+    { x: 135, z: -259, width: 3, depth: 2.2, yaw: 2.42 },
+    { x: 146, z: -263, width: 2.7, depth: 1.8, yaw: 2.1 },
+    { x: 156, z: -267, width: 2.3, depth: 1.7, yaw: 2.38 },
+    { x: 123, z: -269, width: 2.2, depth: 1.6, yaw: 2.03 },
+    { x: 142, z: -273, width: 2.5, depth: 1.7, yaw: 2.4 },
+  ];
+
+  return createSurfaceBatch(
+    "market-packed-earth-wear",
+    marketWear,
+    terrain,
+    packedEarthMaterial,
+    0.125,
+    7,
+  );
+}
+
+function createSurfaceBatch(
+  name: string,
+  patches: readonly SurfacePatch[],
+  terrain: TerrainField,
+  material: MeshStandardMaterial,
+  heightOffset: number,
+  sides: number,
+): InstancedMesh {
+  const geometry = new CircleGeometry(1, sides);
+  geometry.rotateX(-Math.PI / 2);
+  const mesh = new InstancedMesh(geometry, material, patches.length);
+  mesh.name = name;
+  mesh.receiveShadow = true;
+  mesh.userData.nonColliding = true;
+
+  const transform = new Object3D();
+  patches.forEach((patch, index) => {
+    transform.position.set(
+      patch.x,
+      terrain.heightAt(patch.x, patch.z) + heightOffset,
+      patch.z,
+    );
+    transform.rotation.set(0, patch.yaw ?? 0, 0);
+    transform.scale.set(patch.width, 1, patch.depth);
+    transform.updateMatrix();
+    mesh.setMatrixAt(index, transform.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  return mesh;
 }
 
 function createWorldTerrain(terrain: TerrainField): Mesh {
@@ -288,24 +373,43 @@ interface BambooDetailChunk {
 function createBambooChunks(
   terrain: TerrainField,
   seed: number,
+  windUniforms: SecondaryWindUniforms,
 ): { root: Group; chunks: readonly BambooDetailChunk[] } {
   const root = new Group();
   root.name = "chunked-bamboo-return-grove";
   const chunks: BambooDetailChunk[] = [];
   const stalkGeometry = new CylinderGeometry(0.16, 0.24, 8, 7);
-  const stalkMaterial = new MeshStandardMaterial({
-    color: "#607844",
-    roughness: 0.9,
-    flatShading: true,
-  });
+  const stalkMaterial = createSecondaryWindMaterial(
+    "#607844",
+    windUniforms,
+    "bamboo-stalk",
+    0.12,
+  );
   const leafGeometry = new IcosahedronGeometry(0.9, 0);
-  const leafMaterial = new MeshStandardMaterial({
-    color: "#425e3d",
-    roughness: 1,
-    flatShading: true,
-  });
+  const leafMaterial = createSecondaryWindMaterial(
+    "#425e3d",
+    windUniforms,
+    "bamboo-leaf",
+    0.1,
+  );
   const proxyStalkGeometry = new CylinderGeometry(0.38, 0.58, 7, 4);
   const proxyLeafGeometry = new IcosahedronGeometry(1.5, 0);
+  stalkGeometry.setAttribute(
+    "iWindPhase",
+    seededPhases(34, seed + 101),
+  );
+  leafGeometry.setAttribute(
+    "iWindPhase",
+    seededPhases(34, seed + 211),
+  );
+  proxyStalkGeometry.setAttribute(
+    "iWindPhase",
+    seededPhases(6, seed + 307),
+  );
+  proxyLeafGeometry.setAttribute(
+    "iWindPhase",
+    seededPhases(6, seed + 401),
+  );
   const random = mulberry32(seed);
   const chunkCenters = [
     { x: 65, z: 128 },
@@ -413,20 +517,26 @@ function createBambooChunks(
 function createNaturalBoundaryVegetation(
   terrain: TerrainField,
   seed: number,
+  windUniforms: SecondaryWindUniforms,
 ): Group {
   const root = new Group();
   root.name = "vegetated-natural-world-boundary";
   const geometry = new IcosahedronGeometry(1, 1);
-  const material = new MeshStandardMaterial({
-    color: "#425c3b",
-    roughness: 1,
-    flatShading: true,
-  });
+  const material = createSecondaryWindMaterial(
+    "#425c3b",
+    windUniforms,
+    "broadleaf",
+    0.075,
+  );
   const shrubs = new InstancedMesh(geometry, material, 104);
   shrubs.name = "bounded-broadleaf-masses";
   const random = mulberry32(seed);
   const transform = new Matrix4();
   const plant = new Object3D();
+  geometry.setAttribute(
+    "iWindPhase",
+    seededPhases(104, seed + 503),
+  );
 
   for (let index = 0; index < 104; index += 1) {
     const side = index % 4;
@@ -456,6 +566,85 @@ function createNaturalBoundaryVegetation(
   shrubs.castShadow = true;
   root.add(shrubs);
   return root;
+}
+
+interface SecondaryWindUniforms {
+  time: { value: number };
+  strength: { value: number };
+}
+
+function createWindUniforms(): SecondaryWindUniforms {
+  return {
+    time: { value: 0 },
+    strength: { value: 0.5 },
+  };
+}
+
+function createSecondaryWindMaterial(
+  color: string,
+  uniforms: SecondaryWindUniforms,
+  cacheKey: string,
+  amplitude: number,
+): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({
+    color,
+    roughness: 0.94,
+    flatShading: true,
+  });
+  material.userData.windUniforms = uniforms;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSecondaryWindTime = uniforms.time;
+    shader.uniforms.uSecondaryWindStrength = uniforms.strength;
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <common>",
+      /* glsl */ `
+        #include <common>
+        uniform float uSecondaryWindTime;
+        uniform float uSecondaryWindStrength;
+        attribute float iWindPhase;
+      `,
+    );
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      /* glsl */ `
+        #include <begin_vertex>
+        vec4 plantWorld = modelMatrix * instanceMatrix *
+          vec4(0.0, 0.0, 0.0, 1.0);
+        float rootLock = smoothstep(-0.9, 0.8, position.y);
+        float wave = sin(
+          uSecondaryWindTime * 0.72 +
+          plantWorld.x * 0.019 +
+          plantWorld.z * -0.013 +
+          iWindPhase
+        );
+        float crossWave = sin(
+          uSecondaryWindTime * 0.41 +
+          plantWorld.x * -0.007 +
+          plantWorld.z * 0.021 +
+          iWindPhase * 0.61
+        );
+        float sway = (wave * 0.72 + crossWave * 0.28) *
+          (0.35 + uSecondaryWindStrength * 0.65);
+        transformed.x += sway * rootLock * ${amplitude.toFixed(4)};
+        transformed.z += sway * rootLock * ${(amplitude * 0.46).toFixed(4)};
+      `,
+    );
+  };
+  material.customProgramCacheKey = () =>
+    `wilwatikta-secondary-wind-${cacheKey}-v1`;
+  return material;
+}
+
+function seededPhases(
+  count: number,
+  seed: number,
+): InstancedBufferAttribute {
+  const random = mulberry32(seed);
+  const phases = new Float32Array(count);
+  for (let index = 0; index < count; index += 1) {
+    phases[index] = random() * Math.PI * 2;
+  }
+  return new InstancedBufferAttribute(phases, 1);
 }
 
 function createWorldBoundaryColliders(): readonly BoxCollider[] {

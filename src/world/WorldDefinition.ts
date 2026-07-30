@@ -159,6 +159,8 @@ export const SPAWNS = {
     "paddies",
     { x: 0, y: 0, z: 68 },
     "rice-paddies",
+    -0.035,
+    -0.7,
   ),
   village: createSpawn(
     "village",
@@ -234,6 +236,7 @@ function createSpawn(
   position: Vec3,
   lookAtLandmarkId: LandmarkDefinition["id"],
   pitchRadians = -0.035,
+  yawOffsetRadians = 0,
 ): SpawnDefinition {
   const target = LANDMARKS.find(
     (landmark) => landmark.id === lookAtLandmarkId,
@@ -244,7 +247,7 @@ function createSpawn(
     id,
     zone,
     position,
-    yawRadians: Math.atan2(-deltaX, -deltaZ),
+    yawRadians: Math.atan2(-deltaX, -deltaZ) + yawOffsetRadians,
     pitchRadians,
     lookAtLandmarkId,
   };

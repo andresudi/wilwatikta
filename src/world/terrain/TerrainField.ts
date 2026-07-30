@@ -13,6 +13,15 @@ export class TerrainField {
 
     const routeDistance = Math.abs(x - authoredRouteCenterX(z));
     height *= smoothstep(4, 15, routeDistance);
+    const openingBankDistance = Math.hypot(
+      (x - 14) / 10,
+      (z - 58) / 18,
+    );
+    const openingBank =
+      (1 - smoothstep(0.2, 1, openingBankDistance)) *
+      smoothstep(6, 10, routeDistance) *
+      2;
+    height += openingBank;
 
     for (const anchor of LANDMARK_ANCHORS) {
       const distance = Math.hypot(x - anchor.x, z - anchor.z);

@@ -7,10 +7,14 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 
+export const PAINTERLY_SOFTENING_STRENGTH = 0.08;
+
 const painterlyGrade = {
   uniforms: {
     tDiffuse: { value: null },
     gradeStrength: { value: 0.34 },
+    texelSize: { value: new Vector2(1, 1) },
+    softenStrength: { value: PAINTERLY_SOFTENING_STRENGTH },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -23,6 +27,8 @@ const painterlyGrade = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform float gradeStrength;
+    uniform vec2 texelSize;
+    uniform float softenStrength;
     varying vec2 vUv;
 
     float painterlyLuma(vec3 color) {
@@ -31,7 +37,16 @@ const painterlyGrade = {
 
     void main() {
       vec4 source = texture2D(tDiffuse, vUv);
-      vec3 color = max(source.rgb, vec3(0.0));
+      vec3 soft = (
+        texture2D(tDiffuse, vUv + vec2(texelSize.x, 0.0)).rgb +
+        texture2D(tDiffuse, vUv - vec2(texelSize.x, 0.0)).rgb +
+        texture2D(tDiffuse, vUv + vec2(0.0, texelSize.y)).rgb +
+        texture2D(tDiffuse, vUv - vec2(0.0, texelSize.y)).rgb
+      ) * 0.25;
+      vec3 color = max(
+        mix(source.rgb, soft, softenStrength),
+        vec3(0.0)
+      );
       float luma = painterlyLuma(color);
       vec3 shadowTint = vec3(0.90, 0.95, 1.08);
       vec3 highlightTint = vec3(1.055, 1.015, 0.94);
@@ -51,6 +66,7 @@ const painterlyGrade = {
 export class PainterlyPipeline {
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
+  private readonly grade: ShaderPass;
 
   constructor(
     renderer: WebGLRenderer,
@@ -61,7 +77,8 @@ export class PainterlyPipeline {
     this.composer.addPass(new RenderPass(scene, camera));
     this.bloom = new UnrealBloomPass(new Vector2(1, 1), 0.18, 0.42, 0.96);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new ShaderPass(painterlyGrade));
+    this.grade = new ShaderPass(painterlyGrade);
+    this.composer.addPass(this.grade);
     this.composer.addPass(new OutputPass());
   }
 
@@ -77,6 +94,13 @@ export class PainterlyPipeline {
   resize(width: number, height: number, pixelRatio: number): void {
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(width, height);
+    const texelSize = this.grade.uniforms.texelSize;
+    if (texelSize) {
+      (texelSize.value as Vector2).set(
+        1 / Math.max(1, width * pixelRatio),
+        1 / Math.max(1, height * pixelRatio),
+      );
+    }
   }
 
   dispose(): void {

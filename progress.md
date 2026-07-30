@@ -1,6 +1,45 @@
 Original prompt: Build a first-person HTML walking game closely matching Lentils’ Hoshi-no-Tani CodePen, transformed into a living Majapahit-era East Java world with rice fields, village, market, terracotta architecture, volumetric 3D NPCs, and a browser harness/iteration loop. The final build must also be reviewed by the user's Claude Code Opus 5.
 
-## Task 11: historical art direction and first-playable acceptance
+## Task 11: final acceptance remediation
+
+- Audited the unchanged current Lentils snapshot against four current-head
+  Wilwatikta views. Three visual iterations culminated in
+  `output/web-game/task-11/reference/current-head-qa-sheet-v3.png`;
+  `design-qa.md` records no open P0/P1/P2 findings.
+- The opening remains at `(0,0,68)`, now with a 60° FOV and -0.70 rad yaw.
+  It retains the northbound route in frame while adding a dense, wind-driven
+  east-bank foreground, stronger atmospheric layering, batched landmark
+  hierarchy, restrained market ground wear, and bounded 0.08 watercolor
+  softening. Rice, grass, bamboo, and broadleaf materials all respond to the
+  traveling wind field.
+- The final 3×4 matrix refreshed
+  `output/web-game/task-11/final/{paddies,market-peak,gate,petirtaan}`.
+  All 12 states are grounded in their expected zone with null snapshot errors
+  and no `errors-*.json`. Medium draw calls are respectively 236, 216, 44,
+  and 45, all below 250.
+- Exact-current-head route evidence completes in `719.604 s` (`11:59.604`),
+  travels 1,206.064 m, starts at `(0,0,68)`, returns to paddies, records one
+  successful sidestep recovery, and has zero page/console errors.
+- A fixed-camera close sequence proves `market-porter-11` remains in
+  `walking:unload`, advances 0.328 m in 0.4 s (about 0.82 m/s), and changes
+  grounded leg phase without an obvious foot slide. Evidence is in
+  `output/web-game/task-11/npc-foot-close/`.
+- Hardware validation used Google Chrome 150 at 1280×720 DPR 1 with the
+  requested Metal backend; the reported renderer was Apple M1 Pro ANGLE
+  Metal. Medium sampled 180 frames at 97.960 FPS, 8.35 ms median, and
+  19.326 ms worst sustained frame time, exceeding the 60 FPS target and the
+  approximately 45 FPS downgrade threshold. The separate SwiftShader route
+  probe remains disclosed as software-renderer diagnostic evidence.
+- Historical wording now attributes the UNESCO page precisely to the
+  Indonesia State Party’s Tentative List hosted by UNESCO and credits
+  Utsman Amiruddin Sulaiman and Setyawan.
+- Fresh final verification: 33 Vitest files / 213 tests pass; TypeScript
+  `--noEmit` passes; the production build passes at 671.01 kB minified /
+  175.35 kB gzip with the known chunk-size advisory.
+- Per the user's final instruction, Task 12 is skipped and the accepted local
+  demo is handed off directly.
+
+## Task 11: initial acceptance pass (superseded by final remediation above)
 
 - Added `docs/research/historical-art-direction.md` with a circa-1365
   fictional-composite framing, confidence labels, source-backed direction for

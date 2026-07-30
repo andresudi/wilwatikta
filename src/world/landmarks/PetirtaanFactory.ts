@@ -1,9 +1,11 @@
 import {
   BoxGeometry,
   Group,
+  InstancedMesh,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  Object3D,
   PlaneGeometry,
 } from "three";
 import type { LandmarkBuild } from "../ActivityAnchorDefinition";
@@ -11,6 +13,11 @@ import type { Vec3 } from "../WorldTypes";
 
 const brick = new MeshStandardMaterial({
   color: "#8f4633",
+  roughness: 1,
+  flatShading: true,
+});
+const darkBrick = new MeshStandardMaterial({
+  color: "#603126",
   roughness: 1,
   flatShading: true,
 });
@@ -25,6 +32,15 @@ const water = new MeshBasicMaterial({
   opacity: 0.9,
 });
 
+interface DetailBlock {
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  depth: number;
+}
+
 export function buildPetirtaan(origin: Vec3): LandmarkBuild {
   const root = new Group();
   root.name = "petirtaan-inspired-water-enclosure";
@@ -37,35 +53,62 @@ export function buildPetirtaan(origin: Vec3): LandmarkBuild {
   pool.receiveShadow = true;
   root.add(pool);
 
-  const northWall = createWall(18, 1.2, 1.4);
-  northWall.position.set(0, 0.6, 5.8);
-  root.add(northWall);
+  const brickMasonry: DetailBlock[] = [
+    block(0, 0.6, 5.8, 18, 1.2, 1.4),
+    // The taller rear mass gives the spout a clear principal focus. It is a
+    // restrained Candi Tikus-inspired composite, not a literal reconstruction.
+    block(0, 1.65, 5.45, 4.6, 2.1, 2.3),
+    block(0, 3.17, 5.45, 3.5, 1.05, 2),
+    block(0, 4.02, 5.45, 2.4, 0.65, 1.7),
+  ];
+  const capCourses: DetailBlock[] = [
+    block(0, 1.24, 5.8, 18.5, 0.16, 1.7),
+    block(0, 2.74, 5.45, 5, 0.18, 2.58),
+    block(0, 3.72, 5.45, 3.88, 0.16, 2.25),
+    block(0, 4.4, 5.45, 2.78, 0.16, 2),
+  ];
+
   for (const side of [-1, 1]) {
-    const sideWall = createWall(1.4, 1.2, 12.8);
-    sideWall.position.set(side * 8.8, 0.6, 0);
-    root.add(sideWall);
-    const entranceWall = createWall(5.3, 1.2, 1.4);
-    entranceWall.position.set(side * 6.35, 0.6, -5.8);
-    root.add(entranceWall);
-  }
-
-  for (let step = 0; step < 4; step += 1) {
-    const stair = new Mesh(
-      new BoxGeometry(5 - step * 0.7, 0.28, 1.2),
-      stone,
+    brickMasonry.push(
+      block(side * 8.8, 0.6, 0, 1.4, 1.2, 12.8),
+      block(side * 6.35, 0.45, -5.8, 5.3, 0.9, 1.4),
+      block(side * 8.8, 1.58, 5.8, 2.35, 1.95, 2.35),
+      block(side * 8.8, 2.72, 5.8, 1.72, 0.55, 1.72),
     );
-    stair.name = "water-access-step";
-    stair.position.set(0, 0.14 + step * 0.24, -5.1 + step * 0.72);
-    stair.castShadow = true;
-    stair.receiveShadow = true;
-    root.add(stair);
+    capCourses.push(
+      block(side * 8.8, 1.24, 0, 1.7, 0.16, 13.2),
+      block(side * 6.35, 0.94, -5.8, 5.55, 0.16, 1.7),
+      block(side * 8.8, 2.59, 5.8, 2.7, 0.17, 2.7),
+      block(side * 8.8, 3.03, 5.8, 2.08, 0.16, 2.08),
+    );
   }
 
-  const spout = new Mesh(new BoxGeometry(1.2, 1.1, 2.1), stone);
-  spout.name = "simple-stone-water-spout";
-  spout.position.set(0, 1.4, 4.7);
-  spout.castShadow = true;
-  root.add(spout);
+  const stoneDetails: DetailBlock[] = [
+    block(0, 1.4, 4.05, 1.2, 1.1, 2.1),
+    block(-8.05, 0.27, 0, 0.55, 0.22, 10.2),
+    block(8.05, 0.27, 0, 0.55, 0.22, 10.2),
+    block(0, 0.27, 4.82, 15.6, 0.22, 0.55),
+    block(-5.45, 0.27, -4.82, 5.05, 0.22, 0.55),
+    block(5.45, 0.27, -4.82, 5.05, 0.22, 0.55),
+  ];
+  for (let step = 0; step < 4; step += 1) {
+    stoneDetails.push(
+      block(
+        0,
+        0.76 - step * 0.2,
+        -5.1 + step * 0.72,
+        5 - step * 0.7,
+        0.28,
+        1.2,
+      ),
+    );
+  }
+
+  root.add(
+    createDetailBatch("petirtaan-brick-masonry", brickMasonry, brick),
+    createDetailBatch("petirtaan-dark-brick-caps", capCourses, darkBrick),
+    createDetailBatch("petirtaan-stone-details", stoneDetails, stone),
+  );
 
   return {
     root,
@@ -73,9 +116,10 @@ export function buildPetirtaan(origin: Vec3): LandmarkBuild {
       bounds(origin, -9, 9, 5.1, 6.5, 1.2),
       bounds(origin, -9.5, -8.1, -6.4, 6.4, 1.2),
       bounds(origin, 8.1, 9.5, -6.4, 6.4, 1.2),
-      bounds(origin, -9, -3.7, -6.5, -5.1, 1.2),
-      bounds(origin, 3.7, 9, -6.5, -5.1, 1.2),
+      bounds(origin, -9, -3.7, -6.5, -5.1, 0.95),
+      bounds(origin, 3.7, 9, -6.5, -5.1, 0.95),
       bounds(origin, -8, 8, -5, 5, 0.5),
+      bounds(origin, -2.3, 2.3, 4.3, 6.6, 4.5),
     ],
     anchors: [
       {
@@ -100,10 +144,39 @@ export function buildPetirtaan(origin: Vec3): LandmarkBuild {
   };
 }
 
-function createWall(width: number, height: number, depth: number): Mesh {
-  const mesh = new Mesh(new BoxGeometry(width, height, depth), brick);
+function block(
+  x: number,
+  y: number,
+  z: number,
+  width: number,
+  height: number,
+  depth: number,
+): DetailBlock {
+  return { x, y, z, width, height, depth };
+}
+
+function createDetailBatch(
+  name: string,
+  blocks: readonly DetailBlock[],
+  material: MeshStandardMaterial,
+): InstancedMesh {
+  const mesh = new InstancedMesh(
+    new BoxGeometry(1, 1, 1),
+    material,
+    blocks.length,
+  );
+  mesh.name = name;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+
+  const transform = new Object3D();
+  blocks.forEach((detail, index) => {
+    transform.position.set(detail.x, detail.y, detail.z);
+    transform.scale.set(detail.width, detail.height, detail.depth);
+    transform.updateMatrix();
+    mesh.setMatrixAt(index, transform.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
   return mesh;
 }
 

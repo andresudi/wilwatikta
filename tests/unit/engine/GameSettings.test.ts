@@ -20,7 +20,7 @@ describe("GameSettings", () => {
       quality: "medium",
       masterVolume: 1,
       mouseSensitivity: 0.5,
-      fieldOfView: 78,
+      fieldOfView: 60,
       reducedMotion: false,
       reticle: false,
     });
@@ -61,7 +61,7 @@ describe("GameSettings", () => {
       quality: "medium",
       masterVolume: 1,
       mouseSensitivity: 0.5,
-      fieldOfView: 78,
+      fieldOfView: 60,
       reducedMotion: false,
       reticle: false,
     });

@@ -10,10 +10,13 @@ import {
   Group,
   HemisphereLight,
   IcosahedronGeometry,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
+  Object3D,
   ShaderMaterial,
   SphereGeometry,
   Vector3,
@@ -59,7 +62,7 @@ export function createSceneEnvironment(
   scene.fog = new FogExp2("#d5c7aa", 0.0036);
   scene.add(createSkyDome());
 
-  const hemisphere = new HemisphereLight("#f7d6a0", "#35483a", 1.5);
+  const hemisphere = new HemisphereLight("#f7d6a0", "#35483a", 1.15);
   scene.add(hemisphere);
 
   const sun = new DirectionalLight("#ffc487", 4.6);
@@ -77,6 +80,8 @@ export function createSceneEnvironment(
   sun.shadow.normalBias = 0.018;
   scene.add(sun, sun.target);
   sun.target.position.set(0, 0, -80);
+  const sunOffset = sun.position.clone().sub(sun.target.position);
+  const shadowForward = new Vector3();
 
   scene.add(createVolcanicHorizon());
   scene.add(createCloudBank());
@@ -92,6 +97,19 @@ export function createSceneEnvironment(
 
   return {
     update(timeSeconds: number): void {
+      camera.getWorldDirection(shadowForward);
+      shadowForward.y = 0;
+      if (shadowForward.lengthSq() < 0.0001) {
+        shadowForward.set(0, 0, -1);
+      } else {
+        shadowForward.normalize();
+      }
+      sun.target.position.set(
+        camera.position.x + shadowForward.x * 42,
+        0,
+        camera.position.z + shadowForward.z * 42,
+      );
+      sun.position.copy(sun.target.position).add(sunOffset);
       vegetation.update(timeSeconds);
       vegetation.updateVisibility(camera, vegetationDrawDistance);
     },
@@ -216,22 +234,37 @@ function createRoundedRocks(terrain: TerrainField, seed: number): Group {
     new MeshStandardMaterial({ color: "#b4936c", roughness: 0.98, flatShading: true }),
   ];
   const random = mulberry32(seed);
+  const transforms = materials.map(() => [] as Matrix4[]);
+  const rock = new Object3D();
 
   for (let index = 0; index < 28; index += 1) {
     const side = random() < 0.5 ? -1 : 1;
     const x = side * (8 + random() * 55);
     const z = 80 - random() * 250;
     const scale = 0.55 + random() * 1.7;
-    const rock = new Mesh(
-      geometry,
-      materials[Math.min(materials.length - 1, Math.floor(random() * materials.length))]!,
+    const materialIndex = Math.min(
+      materials.length - 1,
+      Math.floor(random() * materials.length),
     );
     rock.position.set(x, terrain.heightAt(x, z) + scale * 0.42, z);
     rock.rotation.set(random() * 0.4, random() * Math.PI, random() * 0.25);
     rock.scale.set(scale * (0.9 + random() * 0.7), scale, scale * (0.8 + random() * 0.5));
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    group.add(rock);
+    rock.updateMatrix();
+    transforms[materialIndex]!.push(rock.matrix.clone());
+  }
+
+  for (let index = 0; index < transforms.length; index += 1) {
+    const matrices = transforms[index]!;
+    const batch = new InstancedMesh(geometry, materials[index]!, matrices.length);
+    batch.name = `rounded-rock-batch-${index + 1}`;
+    for (let instance = 0; instance < matrices.length; instance += 1) {
+      batch.setMatrixAt(instance, matrices[instance]!);
+    }
+    batch.instanceMatrix.needsUpdate = true;
+    batch.castShadow = true;
+    batch.receiveShadow = true;
+    batch.computeBoundingSphere();
+    group.add(batch);
   }
 
   return group;
@@ -240,7 +273,7 @@ function createRoundedRocks(terrain: TerrainField, seed: number): Group {
 function createVolcanicHorizon(): Group {
   const group = new Group();
   group.name = "layered-east-java-volcanic-horizon";
-  group.position.z = -170;
+  group.position.set(-120, 0, -380);
   const layers = [
     { x: -122, z: -252, radius: 112, height: 82, color: "#536b63" },
     { x: 112, z: -334, radius: 158, height: 114, color: "#70847e" },
@@ -279,14 +312,28 @@ function createCloudBank(): Group {
   const clusters = [
     [-64, 58, -190],
     [42, 68, -245],
-    [108, 54, -315],
+    [180, 28, -315],
   ] as const;
 
-  for (const [x, y, z] of clusters) {
+  for (
+    let clusterIndex = 0;
+    clusterIndex < clusters.length;
+    clusterIndex += 1
+  ) {
+    const [x, y, z] = clusters[clusterIndex]!;
+    const clusterScale = clusterIndex === 2 ? 0.72 : 1;
     for (let puff = 0; puff < 5; puff += 1) {
       const cloud = new Mesh(geometry, material);
-      cloud.position.set(x + puff * 10 - 20, y + (puff % 2) * 5, z);
-      cloud.scale.set(13 + puff * 1.6, 7 + (puff % 3), 6);
+      cloud.position.set(
+        x + (puff * 10 - 20) * clusterScale,
+        y + ((puff % 2) * 5) * clusterScale,
+        z,
+      );
+      cloud.scale.set(
+        (13 + puff * 1.6) * clusterScale,
+        (7 + (puff % 3)) * clusterScale,
+        6 * clusterScale,
+      );
       group.add(cloud);
     }
   }

@@ -15,13 +15,39 @@ import {
 import type { TerrainField } from "../terrain/TerrainField";
 import { isVegetationPositionAllowed } from "../terrain/AuthoredRoute";
 import type { WindField } from "../wind/WindField";
+import { LANDMARKS, WORLD_ROUTE } from "../WorldDefinition";
 
-const CHUNK_SIZE = 24;
-const BLADES_PER_CHUNK = 300;
-const FIELD_X_MIN = -72;
-const FIELD_X_MAX = 72;
-const FIELD_Z_MIN = -144;
-const FIELD_Z_MAX = 96;
+const INSTANCES_PER_PATCH = 5_000;
+const NEAR_BANK_INSTANCES = 1_400;
+interface VegetationPatch {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+}
+
+const VEGETATION_PATCHES = [
+  { x: -42, z: 34, width: 76, depth: 124 },
+  { x: 42, z: 34, width: 76, depth: 124 },
+  { x: -42, z: -90, width: 76, depth: 124 },
+  { x: 42, z: -90, width: 76, depth: 124 },
+  { x: 0, z: -165, width: 150, depth: 90 },
+  { x: 110, z: -260, width: 100, depth: 80 },
+  { x: 190, z: -250, width: 100, depth: 90 },
+  { x: 270, z: -205, width: 130, depth: 100 },
+  { x: 340, z: -115, width: 120, depth: 80 },
+  { x: 350, z: -25, width: 120, depth: 90 },
+  { x: 270, z: 45, width: 140, depth: 80 },
+  { x: 240, z: 115, width: 150, depth: 90 },
+  { x: 120, z: 145, width: 140, depth: 80 },
+  { x: 170, z: 35, width: 120, depth: 100 },
+] as const satisfies readonly VegetationPatch[];
+const NEAR_BANK_PATCH = {
+  x: 14,
+  z: 58,
+  width: 24,
+  depth: 40,
+} as const satisfies VegetationPatch;
 
 export class VegetationField extends Object3D {
   private readonly timeUniform = { value: 0 };
@@ -40,22 +66,32 @@ export class VegetationField extends Object3D {
     const geometry = createRiceTuftGeometry();
     const material = this.createWindMaterial();
 
-    let chunkIndex = 0;
-    for (let z = FIELD_Z_MIN; z < FIELD_Z_MAX; z += CHUNK_SIZE) {
-      for (let x = FIELD_X_MIN; x < FIELD_X_MAX; x += CHUNK_SIZE) {
-        const mesh = this.createChunk(
-          geometry,
-          material,
-          terrain,
-          seed + chunkIndex * 101,
-          x,
-          z,
-        );
-        this.add(mesh);
-        this.chunks.push(mesh);
-        chunkIndex += 1;
-      }
+    for (let index = 0; index < VEGETATION_PATCHES.length; index += 1) {
+      const mesh = this.createChunk(
+        geometry,
+        material,
+        terrain,
+        seed + index * 101,
+        VEGETATION_PATCHES[index]!,
+      );
+      this.add(mesh);
+      this.chunks.push(mesh);
     }
+    const nearBank = this.createChunk(
+      geometry,
+      material,
+      terrain,
+      seed + 7_919,
+      NEAR_BANK_PATCH,
+      {
+        instanceCount: NEAR_BANK_INSTANCES,
+        elliptical: true,
+        thin: true,
+        name: "vegetation-near-east-bank-detail",
+      },
+    );
+    this.add(nearBank);
+    this.chunks.push(nearBank);
   }
 
   update(timeSeconds: number): void {
@@ -88,10 +124,10 @@ export class VegetationField extends Object3D {
       camera.matrixWorldInverse,
     );
     this.cameraFrustum.setFromProjectionMatrix(this.projectionView);
-    const maximumDistance = safeDistance + CHUNK_SIZE * Math.SQRT1_2;
-    const maximumDistanceSquared = maximumDistance * maximumDistance;
-
     for (const chunk of this.chunks) {
+      const maximumDistance =
+        safeDistance + (chunk.userData.cullRadius as number);
+      const maximumDistanceSquared = maximumDistance * maximumDistance;
       const dx = chunk.position.x - camera.position.x;
       const dz = chunk.position.z - camera.position.z;
       const inDistance = dx * dx + dz * dz <= maximumDistanceSquared;
@@ -105,25 +141,33 @@ export class VegetationField extends Object3D {
     material: MeshStandardMaterial,
     terrain: TerrainField,
     seed: number,
-    chunkX: number,
-    chunkZ: number,
+    patch: VegetationPatch,
+    profile: {
+      instanceCount?: number;
+      elliptical?: boolean;
+      thin?: boolean;
+      name?: string;
+    } = {},
   ): InstancedMesh {
+    const instanceCount = profile.instanceCount ?? INSTANCES_PER_PATCH;
     const chunkGeometry = geometry.clone();
     const mesh = new InstancedMesh(
       chunkGeometry,
       material,
-      BLADES_PER_CHUNK,
+      instanceCount,
     );
-    mesh.name = `vegetation-chunk-${chunkX}-${chunkZ}`;
+    mesh.name =
+      profile.name ?? `vegetation-patch-${patch.x}-${patch.z}`;
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    mesh.position.set(chunkX + CHUNK_SIZE * 0.5, 0, chunkZ + CHUNK_SIZE * 0.5);
+    mesh.position.set(patch.x, 0, patch.z);
     mesh.receiveShadow = true;
     mesh.frustumCulled = true;
+    mesh.userData.cullRadius = Math.hypot(patch.width, patch.depth) * 0.5;
 
     const random = mulberry32(seed);
     const transform = new Matrix4();
     const blade = new Object3D();
-    const phases = new Float32Array(BLADES_PER_CHUNK);
+    const phases = new Float32Array(instanceCount);
     const colors = [
       new Color("#78964b"),
       new Color("#94ad52"),
@@ -133,19 +177,33 @@ export class VegetationField extends Object3D {
 
     let index = 0;
     let attempts = 0;
-    while (index < BLADES_PER_CHUNK && attempts < BLADES_PER_CHUNK * 4) {
+    while (
+      index < instanceCount &&
+      attempts < instanceCount * (profile.elliptical ? 8 : 5)
+    ) {
       attempts += 1;
-      const localX = (random() - 0.5) * CHUNK_SIZE;
-      const localZ = (random() - 0.5) * CHUNK_SIZE;
+      const localX = (random() - 0.5) * patch.width;
+      const localZ = (random() - 0.5) * patch.depth;
+      if (
+        profile.elliptical &&
+        Math.hypot(
+          localX / (patch.width * 0.5),
+          localZ / (patch.depth * 0.5),
+        ) > 1
+      ) {
+        continue;
+      }
       const worldX = mesh.position.x + localX;
       const worldZ = mesh.position.z + localZ;
 
-      if (!isVegetationPositionAllowed(worldX, worldZ)) {
+      if (!isRouteContextPositionAllowed(worldX, worldZ)) {
         continue;
       }
 
-      const height = 0.58 + random() * 0.72 + random() * 0.24;
-      const width = 0.24 + random() * 0.18;
+      const height = 0.88 + random() * 0.95 + random() * 0.36;
+      const width = profile.thin
+        ? 0.14 + random() * 0.11
+        : 0.24 + random() * 0.18;
       blade.position.set(localX, terrain.heightAt(worldX, worldZ) - 0.035, localZ);
       blade.rotation.set(0, random() * Math.PI, 0);
       blade.scale.set(width, height, width);
@@ -231,9 +289,10 @@ function createRiceTuftGeometry(): BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
+  const leavesPerTuft = 5;
 
-  for (let leaf = 0; leaf < 3; leaf += 1) {
-    const angle = (leaf / 3) * Math.PI * 2;
+  for (let leaf = 0; leaf < leavesPerTuft; leaf += 1) {
+    const angle = (leaf / leavesPerTuft) * Math.PI * 2;
     const sideX = Math.cos(angle);
     const sideZ = Math.sin(angle);
     const leanX = -sideZ;
@@ -271,6 +330,64 @@ function createRiceTuftGeometry(): BufferGeometry {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+function isRouteContextPositionAllowed(x: number, z: number): boolean {
+  if (!isVegetationPositionAllowed(x, z)) {
+    return false;
+  }
+  for (let index = 1; index < WORLD_ROUTE.length; index += 1) {
+    if (
+      distanceToSegment(x, z, WORLD_ROUTE[index - 1]!, WORLD_ROUTE[index]!) <
+      6.2
+    ) {
+      return false;
+    }
+  }
+  for (const landmark of LANDMARKS) {
+    const clearance =
+      landmark.id === "rice-paddies"
+        ? 7
+        : landmark.id === "living-market"
+        ? 34
+        : landmark.id === "village-houses" ||
+            landmark.id === "terracotta-craft-yard"
+          ? 28
+          : landmark.id === "split-gate" ||
+              landmark.id === "petirtaan-water-enclosure"
+            ? 24
+            : 16;
+    if (Math.hypot(x - landmark.position.x, z - landmark.position.z) < clearance) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function distanceToSegment(
+  x: number,
+  z: number,
+  start: { x: number; z: number },
+  end: { x: number; z: number },
+): number {
+  const deltaX = end.x - start.x;
+  const deltaZ = end.z - start.z;
+  const lengthSquared = deltaX * deltaX + deltaZ * deltaZ;
+  const amount =
+    lengthSquared === 0
+      ? 0
+      : Math.min(
+          1,
+          Math.max(
+            0,
+            ((x - start.x) * deltaX + (z - start.z) * deltaZ) /
+              lengthSquared,
+          ),
+        );
+  return Math.hypot(
+    x - (start.x + deltaX * amount),
+    z - (start.z + deltaZ * amount),
+  );
 }
 
 function mulberry32(seed: number): () => number {

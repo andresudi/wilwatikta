@@ -260,6 +260,7 @@ export class GameApp implements SimulationRuntime {
         this.player.position.z,
         this.timeSeconds,
       );
+      this.world.updateAtmosphere(this.timeSeconds, wind.strength);
       const zone = this.zoneTracker.zoneAt(this.player.position);
       this.renderer.camera.getWorldDirection(this.audioForward);
       this.audioListener.position.x = this.renderer.camera.position.x;

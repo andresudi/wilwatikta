@@ -21,6 +21,17 @@ describe("TerrainField", () => {
     );
   });
 
+  it("raises a near east paddy embankment without lifting the opening route", () => {
+    const terrain = new TerrainField(1365);
+    const eastBankHeight = terrain.heightAt(14, 58);
+    const westFieldHeight = terrain.heightAt(-14, 58);
+
+    expect(eastBankHeight - westFieldHeight).toBeGreaterThanOrEqual(1.4);
+    for (const z of [68, 58, 48, 38, 28]) {
+      expect(terrain.heightAt(0, z)).toBeCloseTo(0, 1);
+    }
+  });
+
   it("keeps authored landmark footprints and scenario viewpoints above clipping terrain", () => {
     const terrain = new TerrainField(1365);
     const footprints = LANDMARKS.filter(
