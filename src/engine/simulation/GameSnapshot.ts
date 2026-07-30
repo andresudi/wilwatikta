@@ -56,6 +56,11 @@ export interface GameSnapshot {
     muted: boolean;
     suspended: boolean;
     activeEmitters: number;
+    listener: {
+      position: { x: number; y: number; z: number };
+      forward: { x: number; y: number; z: number };
+      up: { x: number; y: number; z: number };
+    };
   };
   performance: { fps: number; drawCalls: number; triangles: number };
   error?: { code: string; message: string };

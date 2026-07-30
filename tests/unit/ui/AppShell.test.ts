@@ -64,8 +64,13 @@ describe("AppShell", () => {
     expect(start.disabled).toBe(false);
 
     shell.setWalking();
+    const settingsPanel = host.querySelector(".settings-panel") as HTMLElement;
+    const status = host.querySelector("#game-status") as HTMLElement;
+    const reticle = host.querySelector(".game-reticle") as HTMLElement;
     expect(overlay.hidden).toBe(true);
-    expect(host.querySelector(".game-hud")).toBeNull();
+    expect(settingsPanel.closest("[hidden]")).toBe(overlay);
+    expect(status.closest("[hidden]")).toBe(overlay);
+    expect(reticle.hidden).toBe(true);
 
     shell.setPaused();
     expect(overlay.hidden).toBe(false);

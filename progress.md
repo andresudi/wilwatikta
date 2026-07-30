@@ -31,6 +31,19 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
 - Fresh verification: focused Task 8 tests pass 4 files / 15 tests; the full suite passes 24 files / 138 tests; TypeScript and Vite production build pass; and `git diff --check` passes. Vite retains the existing advisory for the 642.69 kB minified application chunk.
 - Next task: implement measured global quality/performance tiers using the persisted quality surface without changing Task 8's settings contract or accepted UI/audio lifecycle.
 
+## Task 8 review fix round 1: spatial listener and lifecycle reconciliation
+
+- Review RED reproduced six load-bearing gaps: zone-less activity mapping crashed when given a zone and allowed paddies voices; moving/turning never changed modern or legacy listener state; partial graph construction left its context open and created nodes connected; rejected suspend reported a false optimistic suspended state; and rejected resume left audio available/unlocked without cleanup or fallback.
+- Listener GREEN extends the audio update with a bounded reusable position/forward/up pose. `GameApp` synchronizes the camera before audio, reuses one `Vector3` and listener record, and passes camera position and world direction each ready step. Modern `AudioListener` params use `setValueAtTime`; legacy `setPosition`/`setOrientation` remain supported. Panner world coordinates do not move when the listener moves.
+- Lifecycle GREEN tracks every owned graph node, centralizes stop/disconnect/close, awaits partial-unlock cleanup, derives suspended state from the settled context, serializes visibility operations, retains actual running state after rejected suspend, and turns rejected/no-op resume into unavailable/unlocked-false fallback without stopping walking. A self-review RED also caught expired emitter nodes retained for a second disconnect; expiry now removes their three nodes from ownership.
+- Boundary RED showed the generic numeric clamp repaired a non-finite listener coordinate to `-2000`; non-finite positions now repair to `0`, finite positions clamp to `±2000`, and zero/invalid orientation vectors use stable forward/up defaults.
+- Spatial events are now limited to village, market, craft yard, and gate. Only intentional talk/listen/converse/greet/sell/browse states become voice events; craft/unload/arrange/fetch-water states become work events; craft-yard emits work only; walkers/watchers and all paddies/petirtaan/bamboo activity remain silent spatially.
+- The no-HUD regression now checks effective walking visibility directly: the overlay is hidden, settings and live status inherit that hidden ancestor, and the disabled reticle itself is hidden.
+- Fresh browser matrix under `output/web-game/task-08/review-fix-1/` reports no errors. In paddies, active emitters remain zero. After turning and moving, listener position follows the camera from `(0, 1.58, 68)` to `(0.202457, 1.555562, 67.280608)` and forward changes from approximately `(0, -0.034993, -0.999388)` to `(0.237700, 0.005000, -0.971326)`.
+- Successful visibility reports suspended `true → false`. Denied unlock and an injected rejected visibility resume both report `audioAvailable: false`, `unlocked: false`, the non-blocking walking-available message, `mode: ready`, continued movement from `z=68` to `67.701389`, and no browser errors.
+- The bundled-client gameplay PNG remains byte-identical to the accepted Task 8 image at SHA-256 `bdb521b7d5d68898ef27a50a61f38b4c61dbd1b6babec74f2e4f0163b35b074a`; start/pause UI source and artifacts are unchanged.
+- Fresh review-fix verification passes the focused Task 8 suite at 4 files / 22 tests and the full suite at 24 files / 145 tests. TypeScript and the Vite production build pass; `git diff --check` passes. The existing bundle-size advisory remains for the 646.03 kB minified application chunk.
+
 ## Current status
 
 - Approved design and implementation plan committed.

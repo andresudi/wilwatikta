@@ -45,7 +45,9 @@ import { AppShell } from "./ui/AppShell";
 import {
   AudioDirector,
   spatialActivityFromNpcs,
+  type ListenerPose,
 } from "./audio/AudioDirector";
+import { Vector3 } from "three";
 
 const coordinateSystem = "right-handed metres: +x east, +y up, -z north" as const;
 const LOOK_SENSITIVITY_SCALE = 0.004;
@@ -71,6 +73,12 @@ export class GameApp implements SimulationRuntime {
   private settings: GameSettings;
   private readonly shell: AppShell;
   private readonly audio: AudioDirector;
+  private readonly audioForward = new Vector3();
+  private readonly audioListener: ListenerPose = {
+    position: { x: 0, y: 0, z: 0 },
+    forward: { x: 0, y: 0, z: -1 },
+    up: { x: 0, y: 1, z: 0 },
+  };
   private readonly mediaQuery: MediaQueryList | undefined;
 
   constructor(
@@ -206,23 +214,36 @@ export class GameApp implements SimulationRuntime {
       if (this.crowdEnabled) {
         this.crowd.update(dtSeconds, this.player.position);
       }
+      this.syncCamera();
       const wind = this.wind.sample(
         this.player.position.x,
         this.player.position.z,
         this.timeSeconds,
       );
+      const zone = this.zoneTracker.zoneAt(this.player.position);
+      this.renderer.camera.getWorldDirection(this.audioForward);
+      this.audioListener.position.x = this.renderer.camera.position.x;
+      this.audioListener.position.y = this.renderer.camera.position.y;
+      this.audioListener.position.z = this.renderer.camera.position.z;
+      this.audioListener.forward.x = this.audioForward.x;
+      this.audioListener.forward.y = this.audioForward.y;
+      this.audioListener.forward.z = this.audioForward.z;
+      this.audioListener.up.x = this.renderer.camera.up.x;
+      this.audioListener.up.y = this.renderer.camera.up.y;
+      this.audioListener.up.z = this.renderer.camera.up.z;
       this.audio.update(
         {
-          zone: this.zoneTracker.zoneAt(this.player.position),
+          zone,
           windStrength: wind.strength,
           velocity: this.player.velocity,
+          listener: this.audioListener,
           npcActivity: spatialActivityFromNpcs(
+            zone,
             this.crowdEnabled ? this.crowd.snapshotVisible() : [],
           ),
         },
         dtSeconds,
       );
-      this.syncCamera();
     }
   }
 
