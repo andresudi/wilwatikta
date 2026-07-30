@@ -3,6 +3,41 @@ import { resolveScenario } from "../../../src/harness/ScenarioRegistry";
 import { SPAWNS } from "../../../src/world/WorldDefinition";
 
 describe("resolveScenario", () => {
+  it.each([
+    "paddies",
+    "village",
+    "market-peak",
+    "gate",
+    "petirtaan",
+    "full-loop",
+  ])("resolves %s deterministically with complete boot overrides", (name) => {
+    const first = resolveScenario(name, 1365);
+    const repeated = resolveScenario(name, 1365);
+
+    expect(repeated).toEqual(first);
+    expect(first.id).toBe(name);
+    expect(first.seed).toBe(1365);
+    expect(first.spawn.position).toEqual({
+      x: expect.any(Number),
+      y: expect.any(Number),
+      z: expect.any(Number),
+    });
+    expect(Number.isFinite(first.spawn.yawRadians)).toBe(true);
+    expect(Number.isFinite(first.spawn.pitchRadians)).toBe(true);
+    expect(first.timeOfDay).toBe(16.25);
+    expect(first.windStrength).toBeGreaterThanOrEqual(0);
+    expect(first.windStrength).toBeLessThanOrEqual(1);
+    expect(first.crowdCount).toBeGreaterThanOrEqual(0);
+    expect(["low", "medium", "high"]).toContain(first.quality);
+  });
+
+  it("market-peak requests an in-range crowd", () => {
+    const scenario = resolveScenario("market-peak", 1365);
+
+    expect(scenario.crowdCount).toBeGreaterThanOrEqual(12);
+    expect(scenario.crowdCount).toBeLessThanOrEqual(20);
+  });
+
   it("resolves the same scenario and seed to identical world boot data", () => {
     const url =
       "https://example.test/?scenario=market-peak&seed=2026&harness=1";
@@ -47,6 +82,20 @@ describe("resolveScenario", () => {
     expect(result.usedFallback).toBe(true);
   });
 
+  it.each(["1.5", "Infinity", "9007199254740992", "-1"])(
+    "falls non-integer or unsafe seed %s back to 1365",
+    (seed) => {
+      const result = resolveScenario(
+        `https://example.test/?scenario=gate&seed=${seed}&harness=1`,
+      );
+
+      expect(result.id).toBe("gate");
+      expect(result.seed).toBe(1365);
+      expect(result.harness).toBe(true);
+      expect(result.usedFallback).toBe(true);
+    },
+  );
+
   it("does not report fallback for a valid seed that equals the default numerically", () => {
     const result = resolveScenario(
       "https://example.test/?scenario=paddies&seed=01365",
@@ -72,6 +121,14 @@ describe("resolveScenario", () => {
         true,
       ).developmentCharacterLineup,
     ).toBe(false);
+  });
+
+  it("does not enable harness boot behavior in production", () => {
+    const requested =
+      "https://example.test/?scenario=paddies&seed=1365&harness=1";
+
+    expect(resolveScenario(requested, true).harness).toBe(true);
+    expect(resolveScenario(requested, false).harness).toBe(false);
   });
 
   it("resolves deterministic near, mid, far, side, and back lineup cameras only in development", () => {

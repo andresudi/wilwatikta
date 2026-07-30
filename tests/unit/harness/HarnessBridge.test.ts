@@ -7,10 +7,15 @@ import { installHarnessBridge } from "../../../src/harness/HarnessBridge";
 
 type HarnessWindow = Window & {
   render_game_to_text: () => string;
-  advanceTime: (ms: number) => Promise<void>;
+  advanceTime?: (ms: number) => Promise<void>;
 };
 
-const createBrowserWindow = (): HarnessWindow => ({}) as HarnessWindow;
+const createBrowserWindow = (
+  url = "https://example.test/?scenario=paddies&seed=1365&harness=1",
+): HarnessWindow =>
+  ({
+    location: new URL(url),
+  }) as unknown as HarnessWindow;
 
 const readySnapshot: GameSnapshot = {
   coordinateSystem: "right-handed metres: +x east, +y up, -z north",
@@ -53,7 +58,7 @@ describe("installHarnessBridge", () => {
     installHarnessBridge(browserWindow, target, loop);
 
     expect(JSON.parse(browserWindow.render_game_to_text())).toEqual(readySnapshot);
-    await browserWindow.advanceTime(100);
+    await browserWindow.advanceTime!(100);
     expect(target.update).toHaveBeenCalledTimes(6);
   });
 
@@ -88,7 +93,7 @@ describe("installHarnessBridge", () => {
 
     installHarnessBridge(browserWindow, target, loop);
     loop.start();
-    await browserWindow.advanceTime(100);
+    await browserWindow.advanceTime!(100);
 
     expect(requestAnimationFrame).not.toHaveBeenCalled();
     expect(target.update).toHaveBeenCalledTimes(6);
@@ -132,5 +137,52 @@ describe("installHarnessBridge", () => {
 
     expect(browserWindow.render_game_to_text).toBe(replacementRender);
     expect(browserWindow.advanceTime).toBe(replacementAdvance);
+  });
+
+  it.each([
+    {
+      label: "a production build",
+      url: "https://example.test/?scenario=paddies&seed=1365&harness=1",
+      developmentBuild: false,
+    },
+    {
+      label: "a development URL without harness=1",
+      url: "https://example.test/?scenario=paddies&seed=1365",
+      developmentBuild: true,
+    },
+  ])(
+    "keeps only the read-only state renderer in $label",
+    ({ url, developmentBuild }) => {
+      const target = {
+        update: vi.fn(),
+        render: vi.fn(),
+        snapshot: () => readySnapshot,
+      };
+      const loop = new FixedStepLoop(target);
+      const browserWindow = createBrowserWindow(url);
+
+      installHarnessBridge(browserWindow, target, loop, developmentBuild);
+
+      expect(JSON.parse(browserWindow.render_game_to_text())).toEqual(
+        readySnapshot,
+      );
+      expect("advanceTime" in browserWindow).toBe(false);
+    },
+  );
+
+  it("installs deterministic time mutation only for a development harness URL", async () => {
+    const target = {
+      update: vi.fn(),
+      render: vi.fn(),
+      snapshot: () => readySnapshot,
+    };
+    const loop = new FixedStepLoop(target);
+    const browserWindow = createBrowserWindow();
+
+    installHarnessBridge(browserWindow, target, loop, true);
+
+    expect(browserWindow.advanceTime).toBeTypeOf("function");
+    await browserWindow.advanceTime!(100);
+    expect(target.update).toHaveBeenCalledTimes(6);
   });
 });

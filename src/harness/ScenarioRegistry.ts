@@ -3,27 +3,86 @@ import {
   type ScenarioSpawnId,
   type SpawnDefinition,
 } from "../world/WorldDefinition";
+import type { QualityPreset } from "../engine/settings/GameSettings";
 
-const DEFAULT_SCENARIO: ScenarioSpawnId = "paddies";
+export const SCENARIO_IDS = [
+  "paddies",
+  "village",
+  "market-peak",
+  "gate",
+  "petirtaan",
+  "full-loop",
+] as const;
+export type ScenarioId = (typeof SCENARIO_IDS)[number];
+
+const DEFAULT_SCENARIO: ScenarioId = "paddies";
 const DEFAULT_SEED = 1365;
 const LATE_AFTERNOON = 16.25;
 const LINEUP_FOCUS = { x: 109.93, y: 0, z: -241.08 } as const;
 const LINEUP_VIEWS = ["near", "mid", "far", "side", "back"] as const;
 export type DevelopmentLineupView = (typeof LINEUP_VIEWS)[number];
-const BASE_WIND: Record<ScenarioSpawnId, number> = {
-  paddies: 0.58,
-  village: 0.46,
-  "market-peak": 0.52,
-  gate: 0.42,
-  petirtaan: 0.34,
+
+interface ScenarioDefinition {
+  spawnId: ScenarioSpawnId;
+  timeOfDay: number;
+  baseWind: number;
+  crowdCount: number;
+  quality: QualityPreset;
+}
+
+const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
+  paddies: {
+    spawnId: "paddies",
+    timeOfDay: LATE_AFTERNOON,
+    baseWind: 0.58,
+    crowdCount: 2,
+    quality: "medium",
+  },
+  village: {
+    spawnId: "village",
+    timeOfDay: LATE_AFTERNOON,
+    baseWind: 0.46,
+    crowdCount: 5,
+    quality: "medium",
+  },
+  "market-peak": {
+    spawnId: "market-peak",
+    timeOfDay: LATE_AFTERNOON,
+    baseWind: 0.52,
+    crowdCount: 16,
+    quality: "medium",
+  },
+  gate: {
+    spawnId: "gate",
+    timeOfDay: LATE_AFTERNOON,
+    baseWind: 0.42,
+    crowdCount: 6,
+    quality: "medium",
+  },
+  petirtaan: {
+    spawnId: "petirtaan",
+    timeOfDay: LATE_AFTERNOON,
+    baseWind: 0.34,
+    crowdCount: 2,
+    quality: "medium",
+  },
+  "full-loop": {
+    spawnId: "paddies",
+    timeOfDay: LATE_AFTERNOON,
+    baseWind: 0.58,
+    crowdCount: 2,
+    quality: "medium",
+  },
 };
 
 export interface ResolvedScenario {
-  id: ScenarioSpawnId;
+  id: ScenarioId;
   seed: number;
   spawn: SpawnDefinition;
   timeOfDay: number;
   windStrength: number;
+  crowdCount: number;
+  quality: QualityPreset;
   harness: boolean;
   developmentCharacterLineup: boolean;
   developmentLineupView: DevelopmentLineupView | null;
@@ -32,13 +91,28 @@ export interface ResolvedScenario {
 
 export function resolveScenario(
   input: string | URL | URLSearchParams = "",
-  developmentBuild = import.meta.env.DEV,
+  developmentBuildOrSeed: boolean | number = import.meta.env.DEV,
 ): ResolvedScenario {
-  const params = toSearchParams(input);
+  const directSeed =
+    typeof developmentBuildOrSeed === "number"
+      ? developmentBuildOrSeed
+      : null;
+  const developmentBuild =
+    typeof developmentBuildOrSeed === "boolean"
+      ? developmentBuildOrSeed
+      : import.meta.env.DEV;
+  const params =
+    directSeed === null
+      ? toSearchParams(input)
+      : new URLSearchParams({
+          scenario: typeof input === "string" ? input : "",
+          seed: String(directSeed),
+        });
   const requestedScenario = params.get("scenario");
   const id = isScenarioId(requestedScenario)
     ? requestedScenario
     : DEFAULT_SCENARIO;
+  const definition = SCENARIOS[id];
   const requestedSeed = params.get("seed");
   const hasRequestedSeed =
     requestedSeed !== null && requestedSeed.trim() !== "";
@@ -49,7 +123,7 @@ export function resolveScenario(
     (requestedScenario !== null && !isScenarioId(requestedScenario)) ||
     (hasRequestedSeed && !seedIsValid);
   const variation = (seededUnit(seed ^ hashScenario(id)) - 0.5) * 0.16;
-  const harness = params.get("harness") === "1";
+  const harness = developmentBuild && params.get("harness") === "1";
   const developmentCharacterLineup =
     developmentBuild && harness && params.get("lineup") === "1";
   const requestedLineupView = params.get("lineupView");
@@ -61,16 +135,18 @@ export function resolveScenario(
   const spawn =
     id === "market-peak" && developmentLineupView
       ? lineupSpawn(developmentLineupView)
-      : SPAWNS[id];
+      : SPAWNS[definition.spawnId];
 
   return {
     id,
     seed,
     spawn,
-    timeOfDay: LATE_AFTERNOON,
+    timeOfDay: definition.timeOfDay,
     windStrength: Number(
-      Math.min(1, Math.max(0, BASE_WIND[id] + variation)).toFixed(3),
+      Math.min(1, Math.max(0, definition.baseWind + variation)).toFixed(3),
     ),
+    crowdCount: definition.crowdCount,
+    quality: definition.quality,
     harness,
     developmentCharacterLineup,
     developmentLineupView,
@@ -138,8 +214,8 @@ function toSearchParams(input: string | URL | URLSearchParams): URLSearchParams 
   }
 }
 
-function isScenarioId(value: string | null): value is ScenarioSpawnId {
-  return value !== null && Object.hasOwn(SPAWNS, value);
+function isScenarioId(value: string | null): value is ScenarioId {
+  return value !== null && Object.hasOwn(SCENARIOS, value);
 }
 
 function hashScenario(value: string): number {

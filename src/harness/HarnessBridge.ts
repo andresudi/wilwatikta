@@ -5,25 +5,33 @@ export function installHarnessBridge(
   browserWindow: Window,
   runtime: SimulationRuntime,
   loop: FixedStepLoop,
+  developmentBuild = import.meta.env.DEV,
 ): () => void {
   const previousRender = Object.getOwnPropertyDescriptor(
     browserWindow,
     "render_game_to_text",
   );
-  const previousAdvance = Object.getOwnPropertyDescriptor(
-    browserWindow,
-    "advanceTime",
-  );
-  const hasPreExistingTimeShim = typeof browserWindow.advanceTime === "function";
   const renderGameToText = () => JSON.stringify(runtime.snapshot());
-  const advanceTime = async (ms: number) => {
-    loop.advance(ms);
-  };
   browserWindow.render_game_to_text = renderGameToText;
-  browserWindow.advanceTime = advanceTime;
+  const harnessEnabled =
+    developmentBuild &&
+    new URLSearchParams(browserWindow.location.search).get("harness") === "1";
+  const previousAdvance = harnessEnabled
+    ? Object.getOwnPropertyDescriptor(browserWindow, "advanceTime")
+    : undefined;
+  const advanceTime = harnessEnabled
+    ? async (ms: number) => {
+        loop.advance(ms);
+      }
+    : undefined;
 
-  if (hasPreExistingTimeShim) {
-    loop.enableManualMode();
+  if (advanceTime) {
+    const hasPreExistingTimeShim =
+      typeof browserWindow.advanceTime === "function";
+    browserWindow.advanceTime = advanceTime;
+    if (hasPreExistingTimeShim) {
+      loop.enableManualMode();
+    }
   }
 
   return () => {
@@ -33,7 +41,14 @@ export function installHarnessBridge(
       renderGameToText,
       previousRender,
     );
-    restoreOwnedGlobal(browserWindow, "advanceTime", advanceTime, previousAdvance);
+    if (advanceTime) {
+      restoreOwnedGlobal(
+        browserWindow,
+        "advanceTime",
+        advanceTime,
+        previousAdvance,
+      );
+    }
   };
 }
 

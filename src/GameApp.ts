@@ -227,6 +227,7 @@ export class GameApp implements SimulationRuntime {
     this.render(0);
     this.shell.setReady();
     if (this.scenario.harness) {
+      this.input.setEnabled(true);
       this.shell.setWalking();
     }
   }
@@ -428,6 +429,12 @@ export class GameApp implements SimulationRuntime {
     }
     this.shell.setStatus("Entering the landscape…");
     void this.audio.unlock();
+    if (this.scenario.harness) {
+      this.mode = "ready";
+      this.input.setEnabled(true);
+      this.shell.setWalking();
+      return;
+    }
     void requestPointerLockSafely(this.canvas).then((locked) => {
       if (!locked) {
         this.mode = "paused";

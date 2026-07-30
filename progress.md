@@ -1,5 +1,105 @@
 Original prompt: Build a first-person HTML walking game closely matching Lentils’ Hoshi-no-Tani CodePen, transformed into a living Majapahit-era East Java world with rice fields, village, market, terracotta architecture, volumetric 3D NPCs, and a browser harness/iteration loop. The final build must also be reviewed by the user's Claude Code Opus 5.
 
+## Task 10: deterministic browser harness baseline
+
+- Verified the assigned linked worktree on `feature/wilwatikta-first-playable`.
+- The unchanged baseline passes 28 files / 172 tests with the bundled Node
+  runtime on `PATH`.
+- Task 10 test mutations target missing registered scenarios or boot overrides,
+  an out-of-range market crowd, invalid integer seed handling, and exposing
+  deterministic time mutation outside a development `harness=1` URL.
+- RED: the focused harness run failed 9 tests. Seven failures proved that
+  direct named/full-loop resolution and crowd/quality overrides were absent;
+  two proved that `advanceTime` remained installed in production and on a
+  development URL without `harness=1`.
+- GREEN: the focused scenario/bridge run passes 2 files / 25 tests. The six
+  registered scenarios now resolve direct name/seed input deterministically,
+  every result carries spawn/look, time, wind, crowd, and Medium quality
+  overrides, and `full-loop` deliberately starts from the paddies route
+  origin. `market-peak` requests 16 villagers.
+- Public harness safety: `render_game_to_text` remains installed everywhere,
+  while `advanceTime` is installed only for a development URL with
+  `harness=1`; bridge disposal preserves pre-existing or later globals.
+- Meaningful-change smoke: the exact bundled client was run through an
+  ignored worktree-local symlink with `--preserve-symlinks-main` so its
+  unchanged code could resolve the installed Playwright package. The fresh
+  paddies state is ready with seed 1365, fallback false, two NPCs, and the
+  rice-paddies landmark; no error artifact exists. The original 1280×720 PNG
+  was opened and retains the raised dike, dense rice, warm haze, cloud layers,
+  and volcanic silhouettes.
+- Browser acceptance RED 1: the required `--click-selector "#start-button"`
+  command consistently timed out because harness initialization called
+  `AppShell.setWalking()` before the client click, hiding the otherwise present
+  button. Ordinary URLs leave it visible. The single-source correction removes
+  that premature harness-only UI transition so the real start gesture remains
+  available to the client.
+- Browser acceptance RED 2: after the UI correction, a live DOM probe proved
+  the button visible, enabled, and stable at `128.59×44 px`, but both the
+  bundled client and a no-shim SwiftShader control still exhausted
+  Playwright's five-second actionability wait. The client catches this browser
+  limitation and continues; however, keyboard input was still pointer-lock
+  gated. A focused public-safety RED failed because a production
+  `harness=1` URL still resolved `harness: true`.
+- Minimal harness integration: scenario boot behavior now accepts `harness=1`
+  only in development. That development-only boot enables deterministic
+  keyboard input without pointer lock; a successful real start gesture uses
+  the same safe path, while ordinary and production URLs retain pointer-lock
+  gating.
+- Paddies movement diagnostic: the first long choreography moved from
+  `(0,68)` to `(0.35,66.126)` but later iterations reached the player safety
+  recovery path. A pure 18-frame forward/pause control accumulated cleanly
+  across all three captures (`z 68 → 67.684 → 67.291 → 66.898`). The four
+  checked-in bursts were tightened to collision-safe short forward,
+  strafe, and pause deltas before restarting acceptance.
+- Full-loop visual rejection/correction: its first state was correct, but a
+  SwiftShader-starved click left the start overlay in the page-level fallback
+  screenshot. The development-only harness now consistently transitions to
+  walking during initialization after it enables input. The client still
+  receives the required click selector, catches unavailable headless pointer
+  actionability, and continues deterministic gameplay capture; production and
+  ordinary development URLs remain unchanged.
+- Final Task 10 browser matrix is under `output/web-game/task-10/final/`.
+  Every newest original-resolution PNG was opened, every state is ready with
+  seed 1365, fallback false, time 16.25, Medium quality, the expected
+  scenario/zone/landmark/crowd, and no `errors-*.json` exists anywhere in the
+  matrix.
+  - `paddies`: three walking states accumulate from `(0,0,68)` to
+    `(1.05,0,62.378)`, remain in paddies, retain the rice-paddies landmark and
+    two villagers. The opened image shows the centered dike, dense rice,
+    warm haze, cloud layers, and volcanic silhouettes.
+  - `market-peak`: three walking states accumulate from `(102,0,-235)` to
+    `(103.530,0,-237.073)`, remain in market, retain the living market and 16
+    villagers with nine non-walking actions, 16 reservations, one active
+    pair, and zero duplicates. The opened image shows readable volumetric
+    villagers and stalls; the large left volcanic silhouette matches the
+    previously accepted Task 9 Medium capture.
+  - `gate`: three walking states accumulate to
+    `(329.053,0,-96.686)`, remain in gate, report the craft yard and split
+    gate, and retain six villagers with zero duplicates. The opened image
+    shows two grounded stepped brick piers and their open passage.
+  - `petirtaan`: three walking states accumulate to
+    `(256.980,0,74.017)`, remain in petirtaan, report the water enclosure, and
+    retain two villagers with zero duplicates. The opened image shows the low
+    brick enclosure, central steps, teal pool, two volumetric figures, and
+    bamboo return grove.
+  - `village`: the refreshed snapshot reports village, five villagers, rice
+    paddies, and the timber/thatch village. The opened image shows the clear
+    route, three raised houses, villagers, vegetation, warm sun, clouds, and
+    volcanic depth.
+  - `full-loop`: the corrected snapshot reports scenario `full-loop` at the
+    paddies route origin, two villagers, and rice paddies. The opened image is
+    clean gameplay without an overlay and shows the centered route, dense
+    rice, haze, clouds, and volcano layers.
+- Newest inspected PNG SHA-256 values:
+  `paddies 69ef53cd...`, `market-peak 410910d4...`,
+  `gate 2bae4978...`, `petirtaan 0d22813f...`,
+  `village 6bc3c942...`, and `full-loop 6221f94f...`.
+- Fresh completion verification: focused scenario/bridge Vitest passes 2
+  files / 26 tests; full Vitest passes 28 files / 187 tests; TypeScript and
+  the Vite production build pass; every checked-in action JSON parses and
+  uses only supported buttons; `git diff --check` passes. Vite retains the
+  existing advisory for the 662.61 kB minified application chunk.
+
 ## Task 7: purposeful NPC crowd RED
 
 - Authored the Task 7 contract tests before production changes: exclusive reservation/release and atomic pair rollback; all eight deterministic role schedules; stable duration/anchor ordering; brain waypoint, alignment, action, busy-anchor fallback/wait, interruption, and schedule-change transitions; head-on, crossing, stationary-player, porter-clearance, and emergency avoidance; exact per-zone population ranges; market role/action density; repeated snapshot stability; exact 18 m/45 m LOD boundaries and rates; volumetric far porter loads; and near-player yielding.
