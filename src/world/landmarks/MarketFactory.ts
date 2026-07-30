@@ -13,6 +13,12 @@ import type {
   LandmarkBuild,
 } from "../ActivityAnchorDefinition";
 import type { Vec3 } from "../WorldTypes";
+import { createCharacter } from "../../npc/appearance/CharacterFactory";
+import { makeVariant } from "../../npc/appearance/CharacterPalette";
+import {
+  NpcAnimator,
+  type NpcClip,
+} from "../../npc/animation/NpcAnimator";
 
 const timber = new MeshStandardMaterial({
   color: "#644027",
@@ -66,7 +72,15 @@ const STALL_OFFSETS = [
   { x: 15, z: 13 },
 ] as const;
 
-export function buildMarket(origin: Vec3): LandmarkBuild {
+export interface MarketBuildOptions {
+  developmentCharacterLineup?: boolean;
+  seed?: number;
+}
+
+export function buildMarket(
+  origin: Vec3,
+  options: MarketBuildOptions = {},
+): LandmarkBuild {
   const root = new Group();
   root.name = "busy-unpeopled-market";
   root.position.set(origin.x, origin.y, origin.z);
@@ -175,7 +189,64 @@ export function buildMarket(origin: Vec3): LandmarkBuild {
     allowedRoles: ["porter"],
     durationSeconds: [8, 16],
   });
+  if (options.developmentCharacterLineup) {
+    root.add(createDevelopmentCharacterLineup(options.seed ?? 1365));
+  }
   return { root, colliders, anchors };
+}
+
+function createDevelopmentCharacterLineup(seed: number): Group {
+  const lineup = new Group();
+  lineup.name = "development-character-lineup";
+  const poses: readonly NpcClip[] = [
+    "idle",
+    "browse",
+    "carry",
+    "arrange",
+    "talk",
+    "craft",
+  ];
+  const hairStyles = [
+    "tied",
+    "cropped",
+    "covered",
+    "tied",
+    "covered",
+    "cropped",
+  ] as const;
+  const accessories = [
+    "basket",
+    "pole-load",
+    "vessel",
+    "tool",
+    "none",
+    "basket",
+  ] as const;
+  const heights = [1.52, 1.64, 1.76, 1.58, 1.7, 1.61] as const;
+  const positions = [
+    [-24.5, 13.75],
+    [-23.5, 15.34],
+    [-22.55, 16.13],
+    [-21.58, 17.72],
+    [-20.62, 18.51],
+    [-19.64, 20.09],
+  ] as const;
+
+  for (let index = 0; index < positions.length; index += 1) {
+    const variant = {
+      ...makeVariant(seed + index * 97),
+      height: heights[index]!,
+      hairStyle: hairStyles[index]!,
+      accessory: accessories[index]!,
+    };
+    const rig = createCharacter(variant);
+    rig.root.name = `lineup-villager-${index + 1}`;
+    rig.root.position.set(positions[index]![0], 0, positions[index]![1]);
+    rig.root.rotation.y = -0.88 + (index - 2.5) * 0.045;
+    NpcAnimator.apply(rig, poses[index]!, 0.12 + index * 0.09, 0.7);
+    lineup.add(rig.root);
+  }
+  return lineup;
 }
 
 export function buildCraftYard(origin: Vec3): LandmarkBuild {

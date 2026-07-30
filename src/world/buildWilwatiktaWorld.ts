@@ -35,6 +35,10 @@ export interface WilwatiktaWorldBuild {
   updateDetail(viewerPosition: Vec3): void;
 }
 
+export interface WilwatiktaWorldBuildOptions {
+  developmentCharacterLineup?: boolean;
+}
+
 export const BAMBOO_FULL_DETAIL_DISTANCE = 120;
 export const BAMBOO_PROXY_DISTANCE = 280;
 
@@ -59,6 +63,7 @@ const irrigationMaterial = new MeshStandardMaterial({
 export function buildWilwatiktaWorld(
   terrain: TerrainField,
   seed: number,
+  options: WilwatiktaWorldBuildOptions = {},
 ): WilwatiktaWorldBuild {
   const root = new Group();
   root.name = "wilwatikta-seamless-world";
@@ -75,7 +80,10 @@ export function buildWilwatiktaWorld(
 
   const landmarkBuilds: LandmarkBuild[] = [
     buildVillageHouses(landmarkPosition("village-houses")),
-    buildMarket(landmarkPosition("living-market")),
+    buildMarket(landmarkPosition("living-market"), {
+      developmentCharacterLineup: options.developmentCharacterLineup,
+      seed,
+    }),
     buildCraftYard(landmarkPosition("terracotta-craft-yard")),
     buildSplitGate(landmarkPosition("split-gate")),
     buildPetirtaan(landmarkPosition("petirtaan-water-enclosure")),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveScenario } from "../../../src/harness/ScenarioRegistry";
+import { SPAWNS } from "../../../src/world/WorldDefinition";
 
 describe("resolveScenario", () => {
   it("resolves the same scenario and seed to identical world boot data", () => {
@@ -53,5 +54,57 @@ describe("resolveScenario", () => {
 
     expect(result.seed).toBe(1365);
     expect(result.usedFallback).toBe(false);
+  });
+
+  it("enables the character lineup only for an explicit development harness request", () => {
+    const requested =
+      "https://example.test/?scenario=market-peak&harness=1&lineup=1";
+
+    expect(resolveScenario(requested, true).developmentCharacterLineup).toBe(
+      true,
+    );
+    expect(resolveScenario(requested, false).developmentCharacterLineup).toBe(
+      false,
+    );
+    expect(
+      resolveScenario(
+        "https://example.test/?scenario=market-peak&lineup=1",
+        true,
+      ).developmentCharacterLineup,
+    ).toBe(false);
+  });
+
+  it("resolves deterministic near, mid, far, side, and back lineup cameras only in development", () => {
+    const url =
+      "https://example.test/?scenario=market-peak&harness=1&lineup=1";
+    const views = ["near", "mid", "far", "side", "back"] as const;
+    const resolved = views.map((view) =>
+      resolveScenario(`${url}&lineupView=${view}`, true),
+    );
+
+    expect(resolved.map((scenario) => scenario.developmentLineupView)).toEqual(
+      views,
+    );
+    expect(resolved[0]!.spawn.position).toEqual(
+      resolveScenario(url, true).spawn.position,
+    );
+    expect(
+      Math.hypot(
+        resolved[1]!.spawn.position.x - 109.93,
+        resolved[1]!.spawn.position.z + 241.08,
+      ),
+    ).toBeCloseTo(22, 1);
+    expect(
+      Math.hypot(
+        resolved[2]!.spawn.position.x - 109.93,
+        resolved[2]!.spawn.position.z + 241.08,
+      ),
+    ).toBeCloseTo(42, 1);
+    expect(resolved[3]!.spawn.position).not.toEqual(
+      resolved[4]!.spawn.position,
+    );
+    expect(
+      resolveScenario(`${url}&lineupView=back`, false).spawn.position,
+    ).toEqual(SPAWNS["market-peak"].position);
   });
 });

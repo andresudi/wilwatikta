@@ -73,7 +73,10 @@ export class GameApp implements SimulationRuntime {
       this.terrain,
       this.wind,
     );
-    this.world = buildWilwatiktaWorld(this.terrain, this.scenario.seed);
+    this.world = buildWilwatiktaWorld(this.terrain, this.scenario.seed, {
+      developmentCharacterLineup:
+        this.scenario.developmentCharacterLineup,
+    });
     this.renderer.scene.add(this.world.root);
     const reducedMotion =
       browserWindow.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
