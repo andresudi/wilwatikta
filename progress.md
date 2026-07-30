@@ -184,7 +184,10 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
   a bounded Medium crowd render path.
 - Exact Low/Medium/High profiles now drive pixel ratio, shadow-map size and
   distance, vegetation density/draw distance, NPC LOD update thresholds,
-  particle density, and bloom. All changes are reversible through Settings.
+  and bloom. All changes are reversible through Settings. The brief-required
+  `particles` value remains in the preset contract for a future particle
+  system; this first playable has no particle renderer, so it is not reported
+  as an active production lever.
   A declined recommendation is suppressed until recovery reaches 52 FPS;
   sustained sub-45 FPS first recommends, then reduces automatically only
   after another full slow window.
@@ -229,3 +232,34 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
 - Final verification: full Vitest passes 28 files / 168 tests; TypeScript and
   Vite production build pass; `git diff --check` passes. Vite retains the
   existing advisory for the 661.49 kB minified Three.js application chunk.
+
+## Task 9 review fix round 1
+
+- Stale-window RED: the focused lifecycle tests failed because
+  `PerformanceMonitor.reset` did not exist and `QualityController.apply`
+  left the prior preset's monitor at `ready: true`, `sampleCount: 3`, and
+  `completedWindows: 1`. That allowed the next active preset to observe the
+  previous preset's slow window.
+- GREEN: `PerformanceMonitor.reset()` clears rolling samples and completed
+  window phase. `QualityController.apply(preset, monitor)` resets the supplied
+  monitor along with its own recommendation state. GameApp supplies its
+  monitor from the single quality-change path shared by manual Settings,
+  accepted recommendations, and automatic reductions.
+- Focused coverage proves a single slow frame after a preset change remains
+  unready, a mixed/non-slow window cannot recommend, a full recovery window
+  leaves no stale recommendation, and both accepted and automatic High to
+  Medium changes cannot cascade to Low without a complete fresh slow window.
+- Particle audit: no particle renderer or particle-like production system
+  exists. The unused renderer-side particle storage/reporting was removed.
+  The exact brief-required `particles` numbers remain in the preset contract
+  and are explicitly reserved for a future particle system.
+- Browser lifecycle evidence:
+  `output/web-game/task-09/review-fix-lifecycle/lifecycle.json`. A synthetic
+  full Medium slow window (`180` samples) displayed the Low recommendation.
+  Accepting it switched to Low and reset telemetry to `sampleCount: 0`,
+  `ready: false`; one further slow frame produced `sampleCount: 1`, remained
+  unready, and left the recommendation hidden. Browser errors were `[]`.
+- Final review-fix verification: focused quality suite passes 2 files / 14
+  tests; full Vitest passes 28 files / 171 tests; TypeScript and Vite
+  production build pass; `git diff --check` passes. The existing Vite
+  advisory is 661.53 kB minified.

@@ -120,4 +120,69 @@ describe("QualityController", () => {
     expect(controller.apply("high")).toBe(QUALITY_PRESETS.high);
     expect(controller.current).toBe("high");
   });
+
+  it("requires a full fresh window before recommending again after a quality change", () => {
+    const monitor = new PerformanceMonitor(3);
+    const controller = new QualityController("high");
+    for (let index = 0; index < 3; index += 1) monitor.pushFrame(25);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: "medium",
+      automatic: false,
+    });
+
+    controller.apply("medium", monitor);
+    expect(monitor.metrics()).toMatchObject({
+      ready: false,
+      sampleCount: 0,
+      completedWindows: 0,
+    });
+
+    monitor.pushFrame(25);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: null,
+      automatic: false,
+    });
+    monitor.pushFrame(16);
+    monitor.pushFrame(16);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: null,
+      automatic: false,
+    });
+
+    for (let index = 0; index < 3; index += 1) monitor.pushFrame(16);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: null,
+      automatic: false,
+    });
+    for (let index = 0; index < 3; index += 1) monitor.pushFrame(25);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: "low",
+      automatic: false,
+    });
+  });
+
+  it("cannot cascade an automatic High downgrade into Low from the old window", () => {
+    const monitor = new PerformanceMonitor(3);
+    const controller = new QualityController("high");
+    for (let index = 0; index < 3; index += 1) monitor.pushFrame(25);
+    controller.observe(monitor.metrics());
+    for (let index = 0; index < 3; index += 1) monitor.pushFrame(25);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: "medium",
+      automatic: true,
+    });
+
+    controller.apply("medium", monitor);
+    monitor.pushFrame(25);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: null,
+      automatic: false,
+    });
+    expect(controller.current).toBe("medium");
+    expect(monitor.metrics()).toMatchObject({
+      ready: false,
+      sampleCount: 1,
+      completedWindows: 0,
+    });
+  });
 });

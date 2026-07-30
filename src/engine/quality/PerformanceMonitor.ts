@@ -45,6 +45,11 @@ export class PerformanceMonitor {
     }
   }
 
+  reset(): void {
+    this.samples.length = 0;
+    this.acceptedFrames = 0;
+  }
+
   metrics(): PerformanceMetrics {
     const ready = this.samples.length === this.windowSize;
     const base = {

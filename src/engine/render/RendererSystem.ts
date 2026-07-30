@@ -44,7 +44,6 @@ export class RendererSystem {
   private lastHeight = 1;
   private lastDevicePixelRatio = 1;
   private effectivePixelRatio = 1;
-  private particleDensity: number = QUALITY_PRESETS.medium.particles;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -85,7 +84,6 @@ export class RendererSystem {
   applyQuality(preset: QualityPreset, profile: QualityProfile): void {
     this.quality = preset;
     this.profile = profile;
-    this.particleDensity = profile.particles;
     this.pipeline.applyQuality(preset);
     this.resize(
       this.lastWidth,
@@ -119,12 +117,10 @@ export class RendererSystem {
   qualityState(): {
     preset: QualityPreset;
     pixelRatio: number;
-    particles: number;
   } {
     return {
       preset: this.quality,
       pixelRatio: this.effectivePixelRatio,
-      particles: this.particleDensity,
     };
   }
 

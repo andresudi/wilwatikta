@@ -74,4 +74,25 @@ describe("PerformanceMonitor", () => {
     monitor.pushFrame(25);
     expect(monitor.metrics().completedWindows).toBe(2);
   });
+
+  it("starts a completely fresh sampling window after a preset change", () => {
+    const monitor = new PerformanceMonitor(3);
+    for (let index = 0; index < 5; index += 1) monitor.pushFrame(25);
+
+    monitor.reset();
+
+    expect(monitor.metrics()).toMatchObject({
+      ready: false,
+      sampleCount: 0,
+      completedWindows: 0,
+      fps: null,
+      slowFrameRatio: null,
+    });
+    monitor.pushFrame(16);
+    expect(monitor.metrics()).toMatchObject({
+      ready: false,
+      sampleCount: 1,
+      completedWindows: 0,
+    });
+  });
 });

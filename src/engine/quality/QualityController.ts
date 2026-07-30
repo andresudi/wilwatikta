@@ -1,5 +1,8 @@
 import type { QualityPreset } from "../settings/GameSettings";
-import type { PerformanceMetrics } from "./PerformanceMonitor";
+import type {
+  PerformanceMetrics,
+  PerformanceMonitor,
+} from "./PerformanceMonitor";
 
 export const QUALITY_PRESETS = {
   low: {
@@ -52,7 +55,11 @@ export class QualityController {
     this.current = initial;
   }
 
-  apply(preset: QualityPreset): QualityProfile {
+  apply(
+    preset: QualityPreset,
+    monitor?: Pick<PerformanceMonitor, "reset">,
+  ): QualityProfile {
+    monitor?.reset();
     this.current = preset;
     this.recommendation = null;
     this.firstSlowWindow = 0;

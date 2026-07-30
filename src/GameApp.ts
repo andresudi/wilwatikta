@@ -107,7 +107,10 @@ export class GameApp implements SimulationRuntime {
     this.qualityController = new QualityController(this.settings.quality);
     this.renderer.applyQuality(
       this.settings.quality,
-      this.qualityController.apply(this.settings.quality),
+      this.qualityController.apply(
+        this.settings.quality,
+        this.performanceMonitor,
+      ),
     );
     this.renderer.setFieldOfView(this.settings.fieldOfView);
     this.environment = createSceneEnvironment(
@@ -129,7 +132,10 @@ export class GameApp implements SimulationRuntime {
       seed: this.scenario.seed,
     });
     this.crowdEnabled = !this.scenario.developmentCharacterLineup;
-    const initialProfile = this.qualityController.apply(this.settings.quality);
+    const initialProfile = this.qualityController.apply(
+      this.settings.quality,
+      this.performanceMonitor,
+    );
     this.renderer.applyQuality(this.settings.quality, initialProfile);
     this.environment.applyQuality(this.settings.quality, initialProfile);
     this.crowd.applyQuality(this.settings.quality);
@@ -485,7 +491,10 @@ export class GameApp implements SimulationRuntime {
     const previousQuality = this.settings.quality;
     this.settings = this.settingsStore.save(settings);
     if (this.settings.quality !== previousQuality) {
-      const profile = this.qualityController.apply(this.settings.quality);
+      const profile = this.qualityController.apply(
+        this.settings.quality,
+        this.performanceMonitor,
+      );
       this.renderer.applyQuality(this.settings.quality, profile);
       this.environment.applyQuality(this.settings.quality, profile);
       this.crowd.applyQuality(this.settings.quality);
