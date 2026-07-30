@@ -149,6 +149,11 @@ describe("AppShell", () => {
     expect(recommendation.getAttribute("role")).toBe("status");
     expect(recommendation.textContent).toContain("Medium");
 
+    shell.setQualityRecommendation(null);
+    expect(recommendation.hidden).toBe(true);
+
+    shell.setQualityRecommendation("medium");
+    expect(recommendation.hidden).toBe(false);
     (
       host.querySelector("#quality-recommendation-keep") as HTMLButtonElement
     ).click();

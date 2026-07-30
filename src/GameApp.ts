@@ -291,11 +291,11 @@ export class GameApp implements SimulationRuntime {
     const decision = this.qualityController.observe(
       this.performanceMonitor.metrics(),
     );
+    this.shell.setQualityRecommendation(decision.recommendation);
     if (!decision.recommendation) {
       return;
     }
     if (!decision.automatic) {
-      this.shell.showQualityRecommendation(decision.recommendation);
       return;
     }
     this.applySettings({

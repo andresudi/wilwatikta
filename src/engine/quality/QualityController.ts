@@ -93,7 +93,12 @@ export class QualityController {
       this.declined = false;
       return { recommendation: null, automatic: false };
     }
-    if (!isSustainedSlow(metrics) || this.declined) {
+    if (!isSustainedSlow(metrics)) {
+      this.recommendation = null;
+      this.firstSlowWindow = 0;
+      return { recommendation: null, automatic: false };
+    }
+    if (this.declined) {
       return { recommendation: null, automatic: false };
     }
 

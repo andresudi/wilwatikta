@@ -86,6 +86,33 @@ describe("QualityController", () => {
     expect(controller.current).toBe("high");
   });
 
+  it("breaks the consecutive slow-window chain in the non-slow recovery band", () => {
+    const monitor = new PerformanceMonitor(3);
+    const controller = new QualityController("high");
+    pushWindow(monitor, 25);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: "medium",
+      automatic: false,
+    });
+
+    pushWindow(monitor, 20);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: null,
+      automatic: false,
+    });
+
+    pushWindow(monitor, 25);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: "medium",
+      automatic: false,
+    });
+    pushWindow(monitor, 25);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: "medium",
+      automatic: true,
+    });
+  });
+
   it("lets the player decline and suppresses automatic reduction until recovery", () => {
     const monitor = new PerformanceMonitor(3);
     const controller = new QualityController("high");
@@ -99,6 +126,17 @@ describe("QualityController", () => {
       automatic: false,
     });
     expect(controller.current).toBe("high");
+
+    pushWindow(monitor, 20);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: null,
+      automatic: false,
+    });
+    pushWindow(monitor, 25);
+    expect(controller.observe(monitor.metrics())).toEqual({
+      recommendation: null,
+      automatic: false,
+    });
 
     for (let index = 0; index < 3; index += 1) monitor.pushFrame(16);
     expect(controller.observe(monitor.metrics())).toEqual({
@@ -186,3 +224,9 @@ describe("QualityController", () => {
     });
   });
 });
+
+function pushWindow(monitor: PerformanceMonitor, durationMs: number): void {
+  for (let index = 0; index < monitor.windowSize; index += 1) {
+    monitor.pushFrame(durationMs);
+  }
+}

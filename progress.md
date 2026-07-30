@@ -263,3 +263,34 @@ Original prompt: Build a first-person HTML walking game closely matching Lentils
   tests; full Vitest passes 28 files / 171 tests; TypeScript and Vite
   production build pass; `git diff --check` passes. The existing Vite
   advisory is 661.53 kB minified.
+
+## Task 9 review fix round 2
+
+- Boundary RED: after a slow recommendation, the focused
+  `slow → 50 FPS → slow` regression returned `automatic: true` on the second
+  slow window instead of a fresh non-automatic recommendation. The shell RED
+  also failed because no nullable recommendation synchronization method
+  existed, matching the stale visible banner in GameApp.
+- Root-cause GREEN: a completed non-slow window below the 52 FPS recovery
+  threshold now clears only `recommendation` and `firstSlowWindow`, breaking
+  the consecutive-slow chain. It deliberately leaves `declined` unchanged;
+  user-declined recommendations therefore remain suppressed until a
+  completed window reaches at least 52 FPS.
+- GameApp now synchronizes the shell with every controller decision before
+  branching. `AppShell.setQualityRecommendation(null)` hides and disarms a
+  pending banner; a preset value shows it.
+- Exact controller behavior is now:
+  `slow → recommend`, `50 FPS → clear`, `slow → recommend`,
+  `slow → automatic`. The strengthened decline test covers
+  `decline → 50 FPS → slow` remaining suppressed, followed by ≥52 FPS
+  recovery and a fresh recommendation.
+- Browser evidence:
+  `output/web-game/task-09/review-fix-boundary/boundary.json`. First slow:
+  Medium, 20 FPS, banner visible. Neutral window: Medium, 50 FPS, banner
+  hidden. Next slow: Medium, 20 FPS, banner visible. Consecutive slow:
+  automatic Low, fresh unready monitor with zero samples, banner hidden.
+  Browser errors were `[]`; the final screenshot was opened and accepted.
+- Verification: focused controller/shell suite passes 2 files / 17 tests;
+  full Vitest passes 28 files / 172 tests; TypeScript and Vite build pass;
+  `git diff --check` passes. The existing minified chunk advisory is
+  661.72 kB.

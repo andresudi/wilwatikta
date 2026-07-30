@@ -129,6 +129,14 @@ export class AppShell {
     this.recommendation.hidden = false;
   }
 
+  setQualityRecommendation(preset: QualityPreset | null): void {
+    if (preset) {
+      this.showQualityRecommendation(preset);
+      return;
+    }
+    this.hideQualityRecommendation();
+  }
+
   hideQualityRecommendation(): void {
     this.recommendedPreset = null;
     this.recommendation.hidden = true;
