@@ -28,7 +28,10 @@ import {
   visibleLandmarksAt,
 } from "./world/WorldDefinition";
 import { ZoneTracker } from "./world/zones/ZoneTracker";
-import { buildWilwatiktaWorld } from "./world/buildWilwatiktaWorld";
+import {
+  buildWilwatiktaWorld,
+  type WilwatiktaWorldBuild,
+} from "./world/buildWilwatiktaWorld";
 
 const coordinateSystem = "right-handed metres: +x east, +y up, -z north" as const;
 const LOOK_SENSITIVITY = 0.002;
@@ -41,6 +44,7 @@ export class GameApp implements SimulationRuntime {
   private readonly wind: WindField;
   private readonly terrain: TerrainField;
   private readonly environment: SceneEnvironment;
+  private readonly world: WilwatiktaWorldBuild;
   private readonly zoneTracker = new ZoneTracker(
     WORLD_ZONES,
     WORLD_ROUTE_ZONE_POINTS,
@@ -69,14 +73,14 @@ export class GameApp implements SimulationRuntime {
       this.terrain,
       this.wind,
     );
-    const world = buildWilwatiktaWorld(this.terrain, this.scenario.seed);
-    this.renderer.scene.add(world.root);
+    this.world = buildWilwatiktaWorld(this.terrain, this.scenario.seed);
+    this.renderer.scene.add(this.world.root);
     const reducedMotion =
       browserWindow.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
       false;
     this.player = new PlayerController(
       this.terrain,
-      new PlayerCollision(world.colliders),
+      new PlayerCollision(this.world.colliders),
       {
         spawn: {
           ...this.scenario.spawn.position,
@@ -92,6 +96,7 @@ export class GameApp implements SimulationRuntime {
       this.scenario.spawn.yawRadians,
       this.scenario.spawn.pitchRadians,
     );
+    this.world.updateDetail(this.player.position);
     this.input = new InputState(browserWindow, browserDocument, {
       pointerLockTarget: canvas,
       onLook: (movementX, movementY) => {
@@ -150,6 +155,7 @@ export class GameApp implements SimulationRuntime {
     this.environment.update(this.timeSeconds);
     if (this.mode === "ready") {
       this.player.update(dtSeconds, this.input.snapshot());
+      this.world.updateDetail(this.player.position);
       this.syncCamera();
     }
   }

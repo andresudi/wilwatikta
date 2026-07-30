@@ -54,11 +54,11 @@ const vesselGeometry = new CylinderGeometry(0.34, 0.52, 0.9, 8);
 const produceGeometry = new IcosahedronGeometry(0.22, 0);
 
 const STALL_OFFSETS = [
-  { x: -15, z: -13 },
-  { x: -7.5, z: -13 },
-  { x: 7.5, z: -13 },
-  { x: 15, z: -13 },
-  { x: -17, z: 0 },
+  { x: -12, z: -13 },
+  { x: -4, z: -13 },
+  { x: 4, z: -13 },
+  { x: 12, z: -13 },
+  { x: -4, z: 0 },
   { x: 17, z: 0 },
   { x: -15, z: 13 },
   { x: -7.5, z: 13 },

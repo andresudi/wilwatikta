@@ -32,7 +32,11 @@ export interface WilwatiktaWorldBuild {
   root: Group;
   colliders: readonly BoxCollider[];
   anchors: readonly ActivityAnchorDefinition[];
+  updateDetail(viewerPosition: Vec3): void;
 }
+
+export const BAMBOO_FULL_DETAIL_DISTANCE = 120;
+export const BAMBOO_PROXY_DISTANCE = 280;
 
 const earthMaterial = new MeshStandardMaterial({
   color: "#bc9060",
@@ -82,11 +86,31 @@ export function buildWilwatiktaWorld(
     anchors.push(...landmark.anchors);
   }
 
-  root.add(createBambooChunks(terrain, seed));
+  const bamboo = createBambooChunks(terrain, seed);
+  root.add(bamboo.root);
   root.add(createNaturalBoundaryVegetation(terrain, seed + 819));
   colliders.push(...createWorldBoundaryColliders());
 
-  return { root, colliders, anchors };
+  return {
+    root,
+    colliders,
+    anchors,
+    updateDetail(viewerPosition: Vec3): void {
+      for (const chunk of bamboo.chunks) {
+        const deltaX = viewerPosition.x - chunk.centerX;
+        const deltaZ = viewerPosition.z - chunk.centerZ;
+        const distanceSquared = deltaX * deltaX + deltaZ * deltaZ;
+        const useFull =
+          distanceSquared <=
+          BAMBOO_FULL_DETAIL_DISTANCE * BAMBOO_FULL_DETAIL_DISTANCE;
+        const useProxy =
+          !useFull &&
+          distanceSquared <= BAMBOO_PROXY_DISTANCE * BAMBOO_PROXY_DISTANCE;
+        chunk.full.visible = useFull;
+        chunk.proxy.visible = useProxy;
+      }
+    },
+  };
 }
 
 function createWorldTerrain(terrain: TerrainField): Mesh {
@@ -246,9 +270,20 @@ function createPaddyIrrigation(terrain: TerrainField): {
   return { root, colliders };
 }
 
-function createBambooChunks(terrain: TerrainField, seed: number): Group {
+interface BambooDetailChunk {
+  centerX: number;
+  centerZ: number;
+  full: Group;
+  proxy: Group;
+}
+
+function createBambooChunks(
+  terrain: TerrainField,
+  seed: number,
+): { root: Group; chunks: readonly BambooDetailChunk[] } {
   const root = new Group();
   root.name = "chunked-bamboo-return-grove";
+  const chunks: BambooDetailChunk[] = [];
   const stalkGeometry = new CylinderGeometry(0.16, 0.24, 8, 7);
   const stalkMaterial = new MeshStandardMaterial({
     color: "#607844",
@@ -261,6 +296,8 @@ function createBambooChunks(terrain: TerrainField, seed: number): Group {
     roughness: 1,
     flatShading: true,
   });
+  const proxyStalkGeometry = new CylinderGeometry(0.38, 0.58, 7, 4);
+  const proxyLeafGeometry = new IcosahedronGeometry(1.5, 0);
   const random = mulberry32(seed);
   const chunkCenters = [
     { x: 65, z: 128 },
@@ -271,6 +308,8 @@ function createBambooChunks(terrain: TerrainField, seed: number): Group {
 
   for (let chunkIndex = 0; chunkIndex < chunkCenters.length; chunkIndex += 1) {
     const center = chunkCenters[chunkIndex]!;
+    const full = new Group();
+    full.name = `bamboo-full-chunk-${chunkIndex + 1}`;
     const stalks = new InstancedMesh(
       stalkGeometry,
       stalkMaterial,
@@ -307,9 +346,60 @@ function createBambooChunks(terrain: TerrainField, seed: number): Group {
     leaves.castShadow = true;
     stalks.computeBoundingSphere();
     leaves.computeBoundingSphere();
-    root.add(stalks, leaves);
+    full.add(stalks, leaves);
+
+    const proxy = new Group();
+    proxy.name = `bamboo-proxy-chunk-${chunkIndex + 1}`;
+    const proxyStalks = new InstancedMesh(
+      proxyStalkGeometry,
+      stalkMaterial,
+      6,
+    );
+    proxyStalks.name = `bamboo-proxy-stalks-${chunkIndex + 1}`;
+    const proxyLeaves = new InstancedMesh(
+      proxyLeafGeometry,
+      leafMaterial,
+      6,
+    );
+    proxyLeaves.name = `bamboo-proxy-leaves-${chunkIndex + 1}`;
+    const proxyRandom = mulberry32(seed + chunkIndex * 997 + 41);
+    const proxyTransform = new Object3D();
+    for (let index = 0; index < 6; index += 1) {
+      const x = center.x + (proxyRandom() - 0.5) * 24;
+      const z = center.z + (proxyRandom() - 0.5) * 21;
+      const height = 6.8 + proxyRandom() * 3.6;
+      proxyTransform.position.set(
+        x,
+        terrain.heightAt(x, z) + height * 0.5,
+        z,
+      );
+      proxyTransform.rotation.set(0, proxyRandom() * Math.PI, 0);
+      proxyTransform.scale.set(1, height / 7, 1);
+      proxyTransform.updateMatrix();
+      proxyStalks.setMatrixAt(index, proxyTransform.matrix);
+
+      proxyTransform.position.y = terrain.heightAt(x, z) + height;
+      proxyTransform.scale.set(1.25, 0.58, 1.45);
+      proxyTransform.updateMatrix();
+      proxyLeaves.setMatrixAt(index, proxyTransform.matrix);
+    }
+    proxyStalks.instanceMatrix.needsUpdate = true;
+    proxyLeaves.instanceMatrix.needsUpdate = true;
+    proxyStalks.computeBoundingSphere();
+    proxyLeaves.computeBoundingSphere();
+    proxy.add(proxyStalks, proxyLeaves);
+
+    full.visible = false;
+    proxy.visible = true;
+    root.add(full, proxy);
+    chunks.push({
+      centerX: center.x,
+      centerZ: center.z,
+      full,
+      proxy,
+    });
   }
-  return root;
+  return { root, chunks };
 }
 
 function createNaturalBoundaryVegetation(
