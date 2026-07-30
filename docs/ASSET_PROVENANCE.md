@@ -1,20 +1,19 @@
 # Asset provenance
 
-This register covers every file shipped from `public/assets`, all
-project-authored procedural visual/audio content, and the quarantined
-reference snapshot. It is a release gate: a media file must not be added to
-`public/assets` until its row records its creator, creation method, source,
-license, modifications, and use.
+This register covers every file shipped from `public/`, all project-authored
+procedural visual/audio content, and the quarantined reference snapshot. It is
+a release gate: a media file must not be added to `public/` until its row
+records its creator, creation method, source, license, modifications, and use.
 
 ## Shipped files
 
-`public/assets` does not exist in this release. There are therefore no
-downloaded, copied, recorded, or generated media files served from that
-path.
+`public/` exists and contains one project-owned interface asset.
+`public/assets` does not exist. No downloaded, copied, or recorded media file
+is shipped.
 
 | Filename | Creator | Creation method | Source | License | Modifications | Use |
 | --- | --- | --- | --- | --- | --- | --- |
-| _None_ | Not applicable | No asset directory is present | Not applicable | Not applicable | Not applicable | No file-backed media assets are shipped |
+| `public/favicon.svg` | Wilwatikta project | Hand-authored SVG using simple geometric paths | No external media source | Project-owned; distributed under the repository license | Original terracotta split-gate mark on a warm neutral field | Browser tab/site icon |
 
 ## Project-authored procedural visuals
 
@@ -64,7 +63,8 @@ production bundle.
 The release audit enumerated both asset/reference trees and searched
 production source for URL literals:
 
-- `public/` and `public/assets/` are absent.
+- `public/` contains only the registered project-owned `favicon.svg`;
+  `public/assets/` is absent.
 - `third_party/hoshi-no-tani/` contains only `SOURCE.md`,
   `source-manifest.json`, and the three raw source files plus its raw package
   metadata listed in `NOTICE.md`.
@@ -77,9 +77,9 @@ production source for URL literals:
 
 ## Audit procedure
 
-Before release, enumerate `public/assets` (when present) and
-`third_party/hoshi-no-tani` recursively, search production source for remote
-URLs, and reconcile every result with this register. Remote media URLs are
-not permitted as a substitute for a provenance row. Package and preserved
-reference-source licensing are tracked separately in `NOTICE.md` and the
-repository source manifest.
+Before release, enumerate `public/` and `third_party/hoshi-no-tani`
+recursively, search production source for remote URLs, and reconcile every
+result with this register. Remote media URLs are not permitted as a
+substitute for a provenance row. Package and preserved reference-source
+licensing are tracked separately in `NOTICE.md` and the repository source
+manifest.
