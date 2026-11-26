@@ -5,3 +5,7 @@ dist/
 output/
 .DS_Store
 vite.config.*.timestamp-*
+
+# Raw screen recordings and full-size clips (too large for GitHub)
+*.mov
+/wilwatikta-60s-*.mp4
